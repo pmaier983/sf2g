@@ -357,7 +357,6 @@ export function FitnessSlide({ data, unit }: SlideProps) {
               Mussel Rock {mr.is_pr && <PrBadge />}
             </span>
             <span>
-              {mr.efforts > 1 ? `${f.mmss(mr.first_seconds)} → ` : ""}
               <b>{f.mmss(mr.best_seconds)}</b>
             </span>
           </div>
