@@ -15,6 +15,7 @@
     "db:start": "supabase start -x studio,imgproxy,mailpit,storage-api,edge-runtime,logflare,vector,supavisor,realtime",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
+    "db:pull-prod": "node scripts/db-pull-prod.ts",
     "db:types:prod": "supabase gen types typescript --linked > app/lib/database.generated.ts",
     "db:types": "supabase gen types typescript --local > app/lib/database.generated.ts",
     "test:db": "vitest run --project db",
