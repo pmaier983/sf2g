@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "node scripts/dev-start.ts",
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
