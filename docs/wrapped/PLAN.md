@@ -124,7 +124,7 @@ interface WrappedData {
   year: number; cutoff: string;            // "2026-11-30"
   rider: { user_id: string; name: string; avatar_url: string | null };
   intro: Intro; archetype: Archetype; yoy: Yoy | null; share_of_riding: ShareOfRiding;
-  fitness: Fitness | null; prs: Prs | null; weird: Weird | null; crew: Crew | null;
+  fitness: Fitness | null; prs: Prs | null; epic: Epic | null; crew: Crew | null;
   puller: PaceBuddy | null; scenic: PaceBuddy | null; effect: Effect | null;
   memorable: Memorable | null; podiums: Podium[] | null; community: Community;
   summary: Summary;
@@ -173,18 +173,25 @@ percent change. Use an up or down arrow in a neutral colour; never red.
 | `kudos` | Sum of `kudos_count` over SF2G rides. `null` when the previous window has no stored counts |
 
 ### 5.4 `share_of_riding` — always shown
-- `my_distance`: SF2G distance in the current window.
+- `my_distance`, `my_rides`: SF2G distance and ride count in the current window.
 - `community_avg_distance`: mean SF2G distance over all riders with 1+ SF2G ride in the window. Also store the median.
-- `sf2g_share`: SF2G distance / distance of **all** the rider's non-hidden rides in the window (every `rides` row, any category).
-- UI: above or below the community average, and the share as a percent. Show the "Certified SF2Ger" badge when `sf2g_share >= 0.5`.
+- `sf2g_share_rides`: SF2G rides / all the rider's non-hidden rides in the window (every `rides` row, any category). Also store `sf2g_share_distance`.
+- `percentile_rides`, `percentile_distance`: the rider's position among all riders by SF2G ride count and by SF2G distance (1.0 = top).
+- `badges[]`: the rider is a **Certified SF2Ger** when any of these holds; store every reason that applies and show the strongest first:
+  - `top_10`: top 10% of riders by SF2G rides **or** by SF2G distance (at least rank 3 qualifies even in a small year);
+  - `majority`: more than half of their rides are SF2G rides (`sf2g_share_rides > 0.5`), with 10+ SF2G rides;
+  - `top_25`: top 25% by rides or distance — shown as the lesser title "SF2G Regular", not "Certified".
+- UI: above or below the community average, the share as a percent, and the badge with its reason ("Top 10% by miles").
 
-### 5.5 `fitness` — private; `null` unless the rules below are met
-Efficiency of a ride = watts per heartbeat = `average_watts / average_heartrate`.
-- Qualifying ride: SF2G ride on the main route, real watts, `average_heartrate` present, moving time 30+ minutes.
-- Needs 5+ qualifying rides in each window. Value per window = median efficiency. Store both and the percent change, with `metric: "watts_per_beat"`.
-- Fallback when that is not met: `metric: "speed_per_beat"` = `speed / average_heartrate` on the main route, 5+ rides in each window.
-- **OWNER DECISION (default)**: show the slide only when the change is `>= -1%`. Otherwise `fitness = null`.
-- By default this object stays in the rider's own snapshot. Not a hard rule (section 1).
+### 5.5 `fitness` — progress **within the wrapped year**; `null` only when there are fewer than 6 main-route rides
+This slide is about this year, not last year. It must work for a rider with no previous-year rides.
+- Qualifying rides: SF2G rides on the main route with moving time 30+ minutes, in date order.
+- `early` vs `late`: split the qualifying rides into a first and second half by date. For each half store median speed, mean watts, mean heart rate and median watts per heartbeat (`average_watts / average_heartrate`), each `null` when under 3 rides have the data. Prefer real watts (`device_watts`); if the rider has none, use Strava's watts and set `watts_estimated: true` so the UI can say "estimated".
+- `by_month[]`: the same four values per calendar month with 2+ qualifying rides, for a small trend chart.
+- `headline`: the metric with the largest positive early→late percent change, in the order watts per beat, speed, watts. If nothing improved by 1%+, the headline is the rider's best month instead ("Your strongest month was June").
+- `pr_timeline`: dates in the year when the rider set a new personal best — fastest ride speed on the main route so far this year, and (if they have segment efforts) each new best Mussel Rock time. Store count and the list (max 10).
+- `vs_previous`: the previous-window medians, only when the previous window has 5+ qualifying rides; shown as a footnote.
+- Solo and group rides differ a lot in speed. Compute speed comparisons on shared rides only when both halves have 3+ shared rides, else on all rides; store which was used.
 
 ### 5.6 `prs` — `null` when it would be empty
 - `route_bests`: for each route with 3+ rides in the current window, the fastest ride speed this year and the best in the previous window (may be `null`). Flag `improved`.
@@ -192,14 +199,15 @@ Efficiency of a ride = watts per heartbeat = `average_watts / average_heartrate`
 - `strava_pr_count`: sum of `pr_count` over SF2G rides in the window (`null` if not stored).
 - `biggest_improvement`: the `yoy` row with the largest positive percent change among `avg_speed_mps`, `avg_real_watts`, `rides`, `distance_meters`.
 
-### 5.7 `weird` — `null` unless the rider did a weird route or an epic ride
-- `routes`: weird routes ridden with counts.
-- `epics`: epic rides `{ strava_activity_id, name, ride_date, distance_meters }`, longest first, max 3.
-- `riders_who_did_this`: how many riders rode each weird route this year (rarity).
+### 5.7 `epic` — the rider's most epic ride; `null` when the rider has fewer than 3 SF2G rides
+- `ride`: the SF2G ride with the greatest distance in the window: `{ strava_activity_id, name, ride_date, route, distance_meters, elevation_gain_meters, moving_time_seconds, group_size }`.
+- `tier`: `crazy` when 100+ miles (160,934 m), `big` when at least 1.5× the rider's median SF2G distance, else `longest`. The copy scales with the tier; `crazy` gets the loudest treatment ("125.8 miles. This does not count as a commute.").
+- `weird_routes`: weird routes ridden with counts, and for each how many riders rode it this year. When non-empty the slide adds the "you did the weird ones" call-out.
+- `community_rank`: the rank of this ride's distance among all SF2G rides this year, when it is in the top 10.
 
 ### 5.8 `crew` — `null` when the rider has no partner in the window
 - `top`: up to 3 partners by shared-ride count; ties broken by most recent shared ride.
-- `partner_count`, `new_partners` (partners with no shared ride before the window; list up to 5 names and the count).
+- `partner_count`. (No "new partners" stat: it is unreliable for riders whose history starts recently. Owner dropped it.)
 - `biggest_group`: `{ group_ride_id, ride_date, route, rider_count }`; the UI links to `/group-rides/$groupRideId`.
 
 ### 5.9 `puller` and `scenic` — each `null` unless found
@@ -248,10 +256,13 @@ Each entry: `{ category, route | company | null, rank, top: [{ user_id, name, av
 | `earliest` | per main route | median start minute (lower wins) | 5 rides on the route |
 | `longest_streak` | overall | week streak | streak of 3+ |
 | `most_partners` | overall | distinct partners | 3 partners |
-| `most_new_partners` | overall | new partners | 2 |
+| `most_distance` | overall | total SF2G distance | 1 |
+| `most_rides_overall` | overall | total SF2G rides | 1 |
 | `top_commuter` | per destination company | SF2G rides to that company | company has 3+ riders |
 
-A category with fewer than 3 qualifying riders still ranks whoever qualifies.
+A category needs at least 3 qualifying riders to exist at all (otherwise a
+two-person route produces four podiums for the same two people). Show at most
+2 podiums per route to one rider, best rank first.
 Sort the rider's podiums by rank, then by the table order. The UI shows the
 first 4 as full podium cards and the rest as a compact list.
 
@@ -279,23 +290,27 @@ archetype, so the owner can edit titles without touching components.
 | # | key | Title | Rule |
 |---|---|---|---|
 | 1 | `fresh_legs` | Fresh Legs | No SF2G ride before the window |
-| 2 | `hmb_lunatic` | Half Moon Lunatic | 3+ `hmbw` rides |
-| 3 | `route_roulette` | Route Roulette | 4+ distinct routes |
-| 4 | `connector` | The Connector | Top 3 by distinct partners and 5+ partners |
-| 5 | `welcoming_committee` | The Welcoming Committee | 3+ shared rides with first-year riders and top 3 by that count |
-| 6 | `route_hero` | {Route} Hero | Top quarter by median speed on the main route among riders with 5+ rides there; needs 4+ such riders |
-| 7 | `early_bird` | {Route} Early Bird | Median start earlier than the 25th percentile of riders on the main route; 5+ rides |
-| 8 | `comeback` | The Comeback | Previous window has 1+ ride, and current rides are at least 1.5× and at least 5 more |
-| 9 | `purist` | {Route} Purist | 90%+ of rides on the main route; 5+ rides |
-| 10 | `regular` | The Regular | Rode in at least half of the weeks in the window |
-| 11 | `lone_wolf` | The Lone Wolf | 5+ rides and fewer than 10% are shared rides |
-| 12 | `rider` | {Route} Rider | Fallback |
+| 2 | `connector` | The Connector | Top 3 by distinct partners and 5+ partners |
+| 3 | `route_hero` | {Route} Hero | Top quarter by median speed on the main route among riders with 5+ rides there; needs 4+ such riders |
+| 4 | `route_royalty` | {Route} Royalty | Top 3 by ride count on the main route, 10+ rides |
+| 5 | `hmb_lunatic` | Half Moon Lunatic | `hmbw` is the main route, or 25%+ of rides are `hmbw` (min 3) |
+| 6 | `route_roulette` | Route Roulette | 4+ distinct routes |
+| 7 | `welcoming_committee` | The Welcoming Committee | 3+ shared rides with first-year riders and top 3 by that count |
+| 8 | `early_bird` | {Route} Early Bird | Median start earlier than the 25th percentile of riders on the main route; 5+ rides |
+| 9 | `comeback` | The Comeback | Previous window has 5+ rides, and current rides are at least 1.5× and at least 5 more |
+| 10 | `purist` | {Route} Purist | 90%+ of rides on the main route; 5+ rides |
+| 11 | `regular` | The Regular | Rode in at least half of the weeks in the window |
+| 12 | `lone_wolf` | The Lone Wolf | 5+ rides and fewer than 10% are shared rides |
+| 13 | `rider` | {Route} Rider | Fallback |
+
+A secondary trait may be shown as a subtitle (for example "Skyline Royalty ·
+part-time Half Moon Lunatic"): store `secondary` = the next matching key, if any.
 
 ### 6.2 Slide titles (drafts)
 - puller: "Your tow truck"
 - scenic: "Your coffee-pace partner"
-- weird: "You did the weird ones. Why would you do this to yourself?"
-- epic: "This does not count as a commute"
+- epic (crazy tier): "This does not count as a commute"
+- epic, weird-route call-out: "You did the weird ones. Why would you do this to yourself?"
 - Mussel Rock PR: "You beat the Rock"
 - share of riding: "Certified SF2Ger: {pct}% of your miles"
 - company podium: "#{rank} {Company} commuter"
@@ -305,6 +320,13 @@ archetype, so the owner can edit titles without touching components.
 One PR per phase. Tests first in every phase. `pnpm typecheck && pnpm test`
 must pass before pushing; `pnpm test:db` and `pnpm e2e` need Docker (if it is
 unavailable locally, say so in the PR and rely on CI).
+
+### Phase 0 — repair shared-ride detection (blocks every buddy slide)
+Production check on 2026-12-03: candidate pairs in `ride_co_occurrences` per month were 101–177 from January to June 2026, 62 in July, then 2, 6, 2 in August–October and none in November, while riders kept riding together (two riders starting within 5 minutes of each other on Skyline on a dozen autumn mornings have no pair row). Separately, about a quarter of candidate pairs score under the 0.3 overlap threshold, including pairs that started the same minute on the same route and rode at the same speed (scores of 0.12–0.27), probably because they ride to different offices.
+1. Reproduce on the fixture DB and find why pairs stopped appearing after mid-July 2026 (is `refresh_ride_co_occurrences` still being run by the `refresh_views` job? did a later migration change what it reads?). Write the failing test first.
+2. Decide and test a better "rode together" rule for riders with different destinations: for example overlap measured over the shared first part of the route, or start within 10 minutes plus overlap of the first 20 km. Changing this changes network and group-ride goldens: explain each changed number in the PR.
+3. A rider's return trip the same day must not pair with another rider's morning ride (time windows already prevent it; keep a test).
+This phase also fixes the existing Network and Group Rides pages. Ship it on its own.
 
 ### Phase 1 — capture the missing Strava fields
 The closed PR pmaier983/sf2g#44 (commit `dce81b5`) contains a working version; reuse it.
@@ -319,7 +341,7 @@ The closed PR pmaier983/sf2g#44 (commit `dce81b5`) contains a working version; r
 Acceptance: unit test for the mapper; all suites green; no extra Strava or Supabase calls per sync.
 
 ### Phase 2 — the numbers (SQL) and storage
-1. Extend fixtures so at least: one rider has rides in both years, one is first-year, one has real watts + heart rate in both years, three riders share rides (one pair with 2+ shared rides at clearly different speeds), one rider has a weird route and an epic ride, and one has Mussel Rock efforts in both years.
+1. Extend fixtures so at least: one rider has rides in both years, one is first-year, one has real watts + heart rate in both years, three riders share rides (one pair with 2+ shared rides at clearly different speeds), one rider has a weird route and an epic ride, and one has Mussel Rock efforts in both years, and one has 10+ main-route rides that get steadily faster through the year (for `fitness`).
 2. Migration `052_wrapped.sql`:
    - table `wrapped` (4.1);
    - `compute_wrapped(p_user uuid, p_year int, p_cutoff date) RETURNS jsonb` — one rider's `WrappedData`;
