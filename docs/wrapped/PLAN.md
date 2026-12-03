@@ -51,7 +51,7 @@ production from code, tests or scripts.
 - 2026 commuters by destination: apple 22 riders, google 8, meta 4, stanford 4, tesla 4.
 - 32 riders shared at least one ride in 2026; 14 have a partner with 3+ shared rides. Average 6.5 distinct partners, max 19. 113 group rides, biggest 10 riders.
 - `rides` holds every synced ride, not only SF2G ones (`route_category IS NULL` means not an SF2G ride). About 8,000 rows per year.
-- Segment efforts exist for 14 riders (Skyline only, opt-in). The community's famous hill is Strava segment `3099879` "Mussel Rock Climb" (the owner says "Muscle Rock"; display "Mussel Rock").
+- Segment efforts exist for 14 riders (Skyline only, opt-in). The community's famous hill is **Strava segment `16921962` "Mussel Rock Climb (safe, to BGS)"** (5,559 m). Display it as "Mussel Rock". Do not use segment `16921962` "Mussel Rock Climb" (5,982 m): it is a different, longer segment and its times do not match what riders call their Mussel Rock PR (owner's PR: 10:34 on `16921962`, 12:22 on `3099879`). Put the id in one named constant.
 - `rides.has_power_meter` is `true` whenever `average_watts` is present, including Strava's estimated watts. It is **not** a real-power-meter flag. Phase 1 adds `device_watts` for that.
 
 ## 3. Definitions used everywhere
@@ -197,16 +197,17 @@ percent change. Use an up or down arrow in a neutral colour; never red.
 This slide is about this year, not last year. It must work for a rider with no previous-year rides.
 - Qualifying rides: SF2G rides on the main route with moving time 30+ minutes, in date order.
 - `early` vs `late`: split the qualifying rides into a first and second half by date. For each half store median speed, mean watts, mean heart rate and median watts per heartbeat (`average_watts / average_heartrate`), each `null` when under 3 rides have the data. Prefer real watts (`device_watts`); if the rider has none, use Strava's watts and set `watts_estimated: true` so the UI can say "estimated".
-- `by_month[]`: the same four values per calendar month with 2+ qualifying rides, for a small trend chart.
+- `by_month[]`: per calendar month with 2+ qualifying rides: mean watts, mean heart rate, median speed, watts per heartbeat and median time to the office.
+- Charts: the slide shows a line chart of **average power by month** and one of **time to the office by month**, each with a dashed least-squares trend line and a caption giving the year's average and the first → last month values. Label power as "Average power on {Route}", never just "Power". Use Recharts (already a dependency) or inline SVG; the charts must render in the share image.
 - `improvements[]`: every metric that got better early→late, each `{ key, early, late, change }`: Mussel Rock best time, mean watts, mean heart rate (lower is better), watts per heartbeat, median speed, and **time to the office** (median moving time over main-route rides to the rider's most common `destination_company`, distance within 5% of their median). Metrics that stayed flat (under 1% change) are shown as "steady"; metrics that got worse are left off. The slide title counts them ("Yes. Four ways."). Also store `fastest_commute_seconds`.
 - `headline`: the metric with the largest positive early→late percent change, in the order watts per beat, speed, watts. If nothing improved by 1%+, the headline is the rider's best month instead ("Your strongest month was June").
 - `pr_timeline`: dates in the year when the rider set a new personal best — fastest ride speed on the main route so far this year, and (if they have segment efforts) each new best Mussel Rock time. Store count and the list (max 10).
-- `vs_previous`: the previous-window medians, only when the previous window has 5+ qualifying rides; shown as a footnote.
+- `vs_previous`: only when the previous window has 5+ qualifying rides: last year's average power, average heart rate, time to the office and Mussel Rock best beside this year's, and last year's monthly values drawn as a faint second line on each chart. With fewer than 5 rides, omit it entirely (no empty comparison).
 - Solo and group rides differ a lot in speed. Compute speed comparisons on shared rides only when both halves have 3+ shared rides, else on all rides; store which was used.
 
 ### 5.6 `prs` — `null` when it would be empty
 - `route_bests`: for each route with 3+ rides in the current window, the fastest ride speed this year and the best in the previous window (may be `null`). Flag `improved`.
-- `mussel_rock`: only for riders with efforts on segment `3099879`. Best `elapsed_time_seconds` in the current window, best before the window, and `is_pr`.
+- `mussel_rock`: only for riders with efforts on segment `16921962`. Best `elapsed_time_seconds` in the current window, best before the window, and `is_pr`.
 - `strava_pr_count`: sum of `pr_count` over SF2G rides in the window (`null` if not stored).
 - `biggest_improvement`: the `yoy` row with the largest positive percent change among `avg_speed_mps`, `avg_real_watts`, `rides`, `distance_meters`.
 
@@ -312,6 +313,13 @@ only: best buddy, every podium (best first, max 3), the epic ride, and the
 fitness headline. After it, the UI shows a
 small nudge line, picked in this order: rides needed to beat last year's total;
 else a frequent rider they have not ridden with; else nothing.
+
+## 5.16 Visual language for achievements
+- **Medals**: rank 1 gold, 2 silver, 3 bronze, as a filled disc with the rank number, everywhere a ranking is shown (podiums, the archetype ladder, the summary). Ranks 4+ are plain numbers. The rider's own row is highlighted.
+- **Certified SF2Ger**: a gold seal icon with a tick, beside the title and its reason.
+- **Company podiums**: show the company icon next to the title. Reuse the glyphs the site already draws on the map (`COMPANY_ICON_SVGS` in `app/components/InteractiveMap.tsx`); move them to a shared module instead of copying.
+- **PRs**: a small gold "PR" badge beside any time that is a personal best (Mussel Rock, fastest ride). Draw our own badge; do not copy Strava's trophy artwork, which is their brand asset.
+- Colours come from tokens (`--gold`, `--silver`, `--bronze`) and must pass contrast on the photo scrim.
 
 ## 6. Copy (OWNER DECISION — placeholders until approved)
 
