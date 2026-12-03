@@ -24,15 +24,16 @@ default given, keep it in one obvious place, and list it in the PR description.
 | Other riders' names | Full display names of other riders are shown (buddies, podiums). No opt-out |
 | Heart rate | Preference, not a hard rule: keep heart rate out of other riders' wrapped by default, but it may be used where it makes a slide better (owner said this is fine to relax) |
 | Auto-open | Opens automatically once. Dismissal is stored on the server, per rider and year, never in localStorage |
-| Launch window | Auto-open only during the 31 days after generation. After that, button only |
+| Launch window | Auto-open only during the 31 days after the owner publishes the year. After that, button only |
 | Re-open | A "`Y` Wrapped" button on the rider's own profile, one per stored year |
-| Yearly automation | Generated automatically on 1 December for that year. 2026 is generated manually when the feature ships |
+| Yearly automation | Generated automatically on 1 December for that year. 2026 is generated manually when the feature ships. The owner audits, then publishes |
+| Approved look | The owner approved the seven-slide mock on 2026-12-03 (`docs/wrapped/mock.html`) |
 | Navigation | Mobile: swipe and tap. Desktop: Next/Back buttons and arrow keys |
 | Sharing | Every slide has a share button that produces an image carrying a link to sf2ging.com and a visible sf2ging.com watermark |
 | Photo backgrounds | Every slide's background is one of the rider's own Strava ride photos, matched to the slide's theme, with the text still fully legible |
 | Audit | The owner (admin) can open any rider's wrapped, before and after launch |
-| Year-over-year slide | Shows every stat in section 5.3, whether it went up or down |
-| Scenic-pace ("who do you ride slowly with") slide | Keep it. It is meant to be funny |
+| Year-over-year slide | Shows every stat in section 5.3, whether it went up or down, but only for riders with 5+ rides last year |
+| Tow truck / coffee pace | Keep both (who you ride fastest and slowest with), shown as chips on the crew slide. Meant to be funny |
 | Emails | Send none |
 | Weather / headwind | Not shown anywhere |
 | Podium watts | Raw watts allowed, real power meters only |
@@ -51,8 +52,26 @@ production from code, tests or scripts.
 - 2026 commuters by destination: apple 22 riders, google 8, meta 4, stanford 4, tesla 4.
 - 32 riders shared at least one ride in 2026; 14 have a partner with 3+ shared rides. Average 6.5 distinct partners, max 19. 113 group rides, biggest 10 riders.
 - `rides` holds every synced ride, not only SF2G ones (`route_category IS NULL` means not an SF2G ride). About 8,000 rows per year.
-- Segment efforts exist for 14 riders (Skyline only, opt-in). The community's famous hill is **Strava segment `16921962` "Mussel Rock Climb (safe, to BGS)"** (5,559 m). Display it as "Mussel Rock". Do not use segment `16921962` "Mussel Rock Climb" (5,982 m): it is a different, longer segment and its times do not match what riders call their Mussel Rock PR (owner's PR: 10:34 on `16921962`, 12:22 on `3099879`). Put the id in one named constant.
+- Segment efforts exist for 14 riders (Skyline only, opt-in). The community's famous hill is **Strava segment `16921962` "Mussel Rock Climb (safe, to BGS)"** (5,559 m). Display it as "Mussel Rock". Do not use segment `3099879` "Mussel Rock Climb" (5,982 m): it is a different, longer segment and its times are about two minutes slower than what riders call their Mussel Rock PR. Put the id in one named constant.
 - `rides.has_power_meter` is `true` whenever `average_watts` is present, including Strava's estimated watts. It is **not** a real-power-meter flag. Phase 1 adds `device_watts` for that.
+
+### 2.1 Who gets which slide (2026 production, 44 riders)
+The deck must look complete for all of these, not only for the frequent riders.
+
+| Group | Riders | Consequence |
+|---|---|---|
+| Exactly 1 SF2G ride | 7 | Short deck (section 5.0) |
+| Fewer than 3 rides | 8 | Short deck |
+| 3–5 rides | 6 | No fitness slide, no "fastest" podiums |
+| 6+ rides on their main route (fitness slide) | 30 | 27 have watts, 23 have heart rate |
+| Enough rides to one office for "time to the office" | 23 | Others use "time on {Route}" (5.5) |
+| 5+ rides in the previous window (full year-over-year) | 27 | 8 have 1–4 (thin), 9 have none |
+| Have Mussel Rock efforts | 14 | Everyone else has no Mussel Rock content |
+| Have at least one partner | 37 | 21 have a buddy with 5+ shared rides (before the Phase 0 repair, which will raise this) |
+| Have a 100+ mile ride | 3 | Everyone else gets the `big` or `longest` tier |
+| Have energy data (`kilojoules`) | 42 | 2 riders skip the AI-chip stat |
+
+One SF2G ride in 2026 is recorded as over 186 miles. Extreme values may be real, so do not filter them; the audit page flags them (Phase 3).
 
 ## 3. Definitions used everywhere
 
@@ -70,6 +89,9 @@ Implement these once (SQL CTEs or a helper view) and reuse them.
 - **Week streak**: longest run of consecutive ISO weeks (LA calendar) with at least one SF2G ride inside the window.
 - **Epic ride**: an SF2G ride with `distance_meters >= 160934` (100 miles).
 - **Display name**: `coalesce(users.display_name, 'Anonymous')`. Other riders appear only as `{ user_id, name, avatar_url }`.
+- **Rankable rider**: a user with `deauthorized_at IS NULL`. Riders who disconnected Strava are left out of every ranking, ladder and buddy list, and get no wrapped.
+- **Rank**: competition ranking everywhere (ties share a rank, the next rank is skipped: 1, 1, 3, 4). **Top N%** of `k` riders means rank <= `max(3, ceil(k * N / 100))`.
+- **Full-length ride on a route**: distance within 15% of the rider's median distance on that route in the window.
 
 Units: store SI in the snapshot (meters, seconds, m/s). The UI converts with the existing `useUnit` hook and `leaderboard-utils` formatters.
 
@@ -82,7 +104,9 @@ browser
    ├─ fetchMyWrappedStatus()  → which years I have, dismissed or not        (1 Supabase request)
    ├─ fetchMyWrapped(year)    → my snapshot JSON                            (1 Supabase request)
    ├─ dismissWrapped(year)    → sets dismissed_at                           (1 Supabase request)
-   └─ fetchMyWrappedPhotos(year) → photo URLs for my top rides, from Strava (1 Supabase request + ≤3 Strava calls)
+   ├─ fetchMyWrappedPhotos(year) → photo URLs for my background rides, from Strava (1 Supabase request + ≤10 Strava calls)
+admin
+   └─ fetchWrappedAudit(year), fetchWrappedForRider(year, userId), generateWrapped, publishWrapped
 ```
 
 All numbers are computed in Postgres, once, and stored as one JSON document
@@ -98,38 +122,74 @@ CREATE TABLE wrapped (
   cutoff       date NOT NULL,
   data         jsonb NOT NULL,
   generated_at timestamptz NOT NULL DEFAULT now(),
+  generation   int  NOT NULL,          -- wrapped_years.generation it was computed for
   dismissed_at timestamptz,
   PRIMARY KEY (user_id, year)
 );
-ALTER TABLE wrapped ENABLE ROW LEVEL SECURITY;  -- no policies: service role only
+CREATE TABLE wrapped_years (
+  year         int PRIMARY KEY,
+  cutoff       date NOT NULL,
+  generation   int  NOT NULL DEFAULT 1, -- bump to recompute everyone
+  published_at timestamptz,             -- NULL = riders cannot see it yet
+  hold         boolean NOT NULL DEFAULT false  -- true = the cron generates but does not publish
+);
+ALTER TABLE wrapped ENABLE ROW LEVEL SECURITY;        -- no policies: service role only
+ALTER TABLE wrapped_years ENABLE ROW LEVEL SECURITY;  -- no policies: service role only
 ```
 
-Regenerating a year overwrites `data`, `cutoff`, `generated_at` and **keeps**
-`dismissed_at`.
+- A rider's row is **stale** when it is missing or its `generation` is lower than the year's. `generate_wrapped` computes stale rows only.
+- Recomputing overwrites `data`, `cutoff`, `generated_at`, `generation` and **keeps** `dismissed_at`.
+- To regenerate after a data fix or a formula change: bump `wrapped_years.generation` (admin action), then run generation again. Riders keep seeing their previous snapshot until theirs is recomputed.
+- Riders see a year only when `published_at IS NOT NULL`. Admin audit ignores `published_at`.
 
 ### 4.2 Access control
 
 Every `wrapped` server function reads the rider id from the signed session
 (`getSessionData()` in `app/lib/session.ts`), never from input, and uses the
-service client filtered by that id. No session → return `null` / empty. There
-is no way to request another rider's wrapped. Test this explicitly.
+service client filtered by that id. No session → return `null` / empty. A
+rider has no way to request another rider's wrapped. The only functions that
+accept a rider id are the admin audit functions, which start with
+`await assertAdmin()`. Test both explicitly.
 
 ## 5. The slides
 
-The snapshot JSON has one key per slide. A slide whose key is `null` is
-skipped by the UI. Slide order is the order below.
+### 5.0 The deck
+The owner approved a seven-slide mock (see `docs/wrapped/mock.html`, fictional
+names). The shipped deck is those seven plus three more the owner asked for.
+The snapshot JSON has one key per data block; a slide is skipped when its
+"show when" rule fails.
+
+| # | Slide | Data blocks | Show when |
+|---|---|---|---|
+| 1 | Your year | `intro` | always |
+| 2 | Archetype | `archetype` (with `ladder`), `share_of_riding` (badge) | always |
+| 3 | Did you get fitter? | `fitness` | `fitness` not null |
+| 4 | This year vs last | `yoy` | `yoy` not null |
+| 5 | Most epic ride | `epic` | `epic` not null |
+| 6 | Your crew | `crew`, `puller`, `scenic`, `effect` | `crew` not null |
+| 7 | Most memorable rides | `memorable` | `memorable` not null |
+| 8 | Podiums | `podiums` | at least one podium |
+| 9 | The community | `community` | always |
+| 10 | Summary (share card) | `summary` | always |
+
+**Short deck** (fewer than 3 SF2G rides): slides 1, 2, 6 (if they shared a
+ride), 9 and 10 only. Slide 1 then leads with the ride itself ("You rode
+Skyline with 4 others on 12 May") instead of totals, and the summary invites
+them back. Every slide and the summary must render with every optional block
+`null`; test the deck for a one-ride rider.
 
 ```ts
 interface WrappedData {
   version: 1;
   year: number; cutoff: string;            // "2026-11-30"
   rider: { user_id: string; name: string; avatar_url: string | null };
-  intro: Intro; archetype: Archetype; yoy: Yoy | null; share_of_riding: ShareOfRiding;
-  fitness: Fitness | null; prs: Prs | null; epic: Epic | null; crew: Crew | null;
-  puller: PaceBuddy | null; scenic: PaceBuddy | null; effect: Effect | null;
-  memorable: Memorable | null; podiums: Podium[] | null; community: Community;
-  backgrounds: Record<string, number>;
+  intro: Intro; archetype: Archetype; share_of_riding: ShareOfRiding;
+  fitness: Fitness | null; yoy: Yoy | null; epic: Epic | null;
+  crew: Crew | null; puller: PaceBuddy | null; scenic: PaceBuddy | null; effect: Effect | null;
+  memorable: Memorable | null; podiums: Podium[]; community: Community;
+  backgrounds: Record<string, number>;     // slide key -> strava_activity_id
   summary: Summary;
+  flags: string[];                         // audit flags, see Phase 3
 }
 ```
 
@@ -147,11 +207,11 @@ SF2G rides, distance, elevation gain, moving time, ride days (distinct dates),
 main route, count per route.
 
 ### 5.2 `archetype` — always shown
-Also store `ladder`: the ranking by ride count on the rider's main route. If the rider is in the top 3, the top 3 as a podium. If they are in the top 10, the top 3 plus the two riders above and two below them. Otherwise omit it. The rider's own row is highlighted. All rankings in this plan use competition ranking (ties share a rank and the next rank is skipped: 1, 1, 3, 4), not dense ranking.
+One of the archetypes in section 6.1: `{ key, route, secondary }`. First matching rule wins; `secondary` is the next matching key, shown as the "Part-time …" subline.
 
-One of the archetypes in section 6.1: `{ key, route }`. First matching rule wins.
+Also store `ladder`: the ranking by ride count on the rider's main route. If the rider is in the top 3, the top 3 as a podium. If they are in the top 10, the top 3 plus the two riders above and two below them. Otherwise omit it. The rider's own row is highlighted. The Certified SF2Ger seal from 5.4 sits at the bottom of this slide.
 
-### 5.3 `yoy` — shown when the rider has at least 1 SF2G ride in the previous window
+### 5.3 `yoy` (slide 4) — shown when the rider has at least 1 SF2G ride in the previous window
 If there is no previous-window ride, set `yoy = null`; the archetype is then
 "Fresh Legs" and the intro slide says it is their first year.
 
@@ -182,7 +242,7 @@ percent change. Use an up or down arrow in a neutral colour; never red.
 | `earliest_start_minute` | Median start time (minutes after LA midnight) of SF2G rides |
 | `kudos` | Sum of `kudos_count` over SF2G rides. `null` when the previous window has no stored counts |
 
-### 5.4 `share_of_riding` — always shown
+### 5.4 `share_of_riding` — always computed; shown on the archetype slide
 - `my_distance`, `my_rides`: SF2G distance and ride count in the current window.
 - `community_avg_distance`: mean SF2G distance over all riders with 1+ SF2G ride in the window. Also store the median.
 - `sf2g_share_rides`: SF2G rides / all the rider's non-hidden rides in the window (every `rides` row, any category). Also store `sf2g_share_distance`.
@@ -191,31 +251,30 @@ percent change. Use an up or down arrow in a neutral colour; never red.
   - `top_10`: top 10% of riders by SF2G rides **or** by SF2G distance (at least rank 3 qualifies even in a small year);
   - `majority`: more than half of their rides are SF2G rides (`sf2g_share_rides > 0.5`), with 10+ SF2G rides;
   - `top_25`: top 25% by rides or distance — shown as the lesser title "SF2G Regular", not "Certified".
-- UI: above or below the community average, the share as a percent, and the badge with its reason ("Top 10% by miles").
+- UI: the seal with its strongest reason ("Top 10% by miles: #3 of 44 riders"), and one line with the share of their riding and how they compare with the community average. Riders with no badge see only that line, worded positively.
 
 ### 5.5 `fitness` — progress **within the wrapped year**; `null` only when there are fewer than 6 main-route rides
 This slide is about this year, not last year. It must work for a rider with no previous-year rides.
 - Qualifying rides: SF2G rides on the main route with moving time 30+ minutes, in date order.
 - `early` vs `late`: split the qualifying rides into a first and second half by date. For each half store median speed, mean watts, mean heart rate and median watts per heartbeat (`average_watts / average_heartrate`), each `null` when under 3 rides have the data. Prefer real watts (`device_watts`); if the rider has none, use Strava's watts and set `watts_estimated: true` so the UI can say "estimated".
 - `by_month[]`: per calendar month with 2+ qualifying rides: mean watts, mean heart rate, median speed, watts per heartbeat and median time to the office.
-- Charts: the slide shows a line chart of **average power by month** and one of **time to the office by month**, each with a dashed least-squares trend line and a caption giving the year's average and the first → last month values. Label power as "Average power on {Route}", never just "Power". Use Recharts (already a dependency) or inline SVG; the charts must render in the share image.
-- `improvements[]`: every metric that got better early→late, each `{ key, early, late, change }`: Mussel Rock best time, mean watts, mean heart rate (lower is better), watts per heartbeat, median speed, and **time to the office** (median moving time over main-route rides to the rider's most common `destination_company`, distance within 5% of their median). Metrics that stayed flat (under 1% change) are shown as "steady"; metrics that got worse are left off. The slide title counts them ("Yes. Four ways."). Also store `fastest_commute_seconds`.
-- `headline`: the metric with the largest positive early→late percent change, in the order watts per beat, speed, watts. If nothing improved by 1%+, the headline is the rider's best month instead ("Your strongest month was June").
+- Charts: the slide shows a line chart of **average power by month** and one of **time to the office by month** (each only when 3+ months have data; a rider without watts gets average speed instead of power), each with a dashed least-squares trend line and a caption giving the year's average and the first → last month values. Label power as "Average power on {Route}", never just "Power". Use Recharts (already a dependency) or inline SVG; the charts must render in the share image.
+- `improvements[]`: every metric that got better early→late, each `{ key, early, late, change }`: Mussel Rock best time, mean watts, mean heart rate (lower is better), watts per heartbeat, median speed, and **time to the office** (median moving time over full-length main-route rides to the rider's most common `destination_company`, needing 6+ such rides; riders without that get the same chart titled "Time on {Route}" over all their full-length main-route rides). Metrics that stayed flat (under 1% change) are shown as "steady"; metrics that got worse are left off. The slide title counts them ("Yes. Four ways."). Also store `fastest_commute_seconds`.
+- `headline`: Mussel Rock time gained when the rider has 3+ efforts and improved ("5:04 off Mussel Rock"); else the metric with the largest positive early→late percent change, in the order watts per beat, power, speed, time to the office. If nothing improved by 1%+, the headline is the rider's best month instead ("Your strongest month was June"). The slide is never framed as a decline.
+- `mussel_rock`: only for riders with efforts on segment `16921962`: first effort of the year, best effort and its date, efforts count, `is_pr` (better than every effort before the window, or no earlier effort stored), and the number of new bests during the year.
+- `strava_pr_count`: sum of `pr_count` over SF2G rides in the window (`null` until Phase 1's backfill has run).
 - `pr_timeline`: dates in the year when the rider set a new personal best — fastest ride speed on the main route so far this year, and (if they have segment efforts) each new best Mussel Rock time. Store count and the list (max 10).
 - `vs_previous`: only when the previous window has 5+ qualifying rides: last year's average power, average heart rate, time to the office and Mussel Rock best beside this year's, and last year's monthly values drawn as a faint second line on each chart. With fewer than 5 rides, omit it entirely (no empty comparison).
 - Solo and group rides differ a lot in speed. Compute speed comparisons on shared rides only when both halves have 3+ shared rides, else on all rides; store which was used.
 
-### 5.6 `prs` — `null` when it would be empty
-- `route_bests`: for each route with 3+ rides in the current window, the fastest ride speed this year and the best in the previous window (may be `null`). Flag `improved`.
-- `mussel_rock`: only for riders with efforts on segment `16921962`. Best `elapsed_time_seconds` in the current window, best before the window, and `is_pr`.
-- `strava_pr_count`: sum of `pr_count` over SF2G rides in the window (`null` if not stored).
-- `biggest_improvement`: the `yoy` row with the largest positive percent change among `avg_speed_mps`, `avg_real_watts`, `rides`, `distance_meters`.
+### 5.6 (removed)
+The separate PR slide is gone: Mussel Rock and PR counts live in `fitness` (5.5), fastest and slowest rides in `epic` (5.7).
 
 ### 5.7 `epic` — the rider's most epic ride; `null` when the rider has fewer than 3 SF2G rides
 - `ride`: the SF2G ride with the greatest distance in the window: `{ strava_activity_id, name, ride_date, route, distance_meters, elevation_gain_meters, moving_time_seconds, group_size }`.
 - `tier`: `crazy` when 100+ miles (160,934 m), `big` when at least 1.5× the rider's median SF2G distance, else `longest`. The copy scales with the tier; `crazy` gets the loudest treatment ("125.8 miles. This does not count as a commute.").
 - `weird_routes`: weird routes ridden with counts, and for each how many riders rode it this year. When non-empty the slide adds the "you did the weird ones" call-out.
-- `fastest` and `slowest`: the rider's fastest and slowest SF2G ride by speed on a main route (full-length rides only: distance within 15% of their median on that route), each with `{ name, ride_date, speed, moving_time_seconds, companions[] }` where `companions` are the partners on that shared ride (max 5 names). The slowest ride is framed warmly (it is often someone's first SF2G).
+- `fastest` and `slowest`: the rider's fastest and slowest SF2G ride by speed on a main route (full-length rides only; omit both when the rider has fewer than 5 such rides), each with `{ name, ride_date, speed, moving_time_seconds, companions[] }` where `companions` are the partners on that shared ride (max 5 names). The slowest ride is framed warmly (it is often someone's first SF2G).
 - `community_rank`: the rank of this ride's distance among all SF2G rides this year, when it is in the top 10.
 
 ### 5.8 `crew` — `null` when the rider has no partner in the window
@@ -223,7 +282,7 @@ This slide is about this year, not last year. It must work for a rider with no p
 - `partner_count`. (No "new partners" stat: it is unreliable for riders whose history starts recently. Owner dropped it.)
 - `biggest_group`: `{ group_ride_id, ride_date, route, rider_count }`; the UI links to `/group-rides/$groupRideId`.
 
-### 5.9 `puller` and `scenic` — each `null` unless found
+### 5.9 `puller` and `scenic` (shown on the crew slide) — each `null` unless found
 For rider U and each partner P with **2+** shared rides in the window:
 1. For each shared ride with P, take U's ride speed on that ride.
 2. Baseline = median speed of U's **other shared rides on the same route** (shared with anyone except P). If fewer than 3, use all of U's SF2G rides on that route not shared with P. If still fewer than 3, skip that ride.
@@ -238,12 +297,12 @@ Prefer regular buddies: choose among partners with 5+ shared rides when at least
 - `scenic` = partner with the smallest `delta`, if `delta <= -0.2 m/s`. Must be a different person from `puller`.
 - Store `{ partner, shared_rides, delta_mps }`.
 
-### 5.10 `effect` — `null` unless positive
+### 5.10 `effect` (one line on the crew slide) — `null` unless positive
 For each partner P with 2+ shared rides, compute P's `delta` with U using the
 same method from P's side. `effect = { riders: count with delta > 0, avg_delta_mps: mean of all those deltas }`.
 Show only when `riders >= 2` and `avg_delta_mps > 0`.
 
-### 5.11 `memorable` — `null` when the rider has fewer than 3 SF2G rides
+### 5.11 `memorable` (slide 7) — `null` when the rider has fewer than 3 SF2G rides
 Score every SF2G ride in the window:
 
 ```
@@ -255,9 +314,9 @@ score = kudos_count + 3*comment_count + 5*(group_size - 1)
 (Null counts are 0.) Take the top 3 with distinct dates. Store
 `{ strava_activity_id, name, ride_date, route, distance_meters, kudos_count, comment_count, group_size, photo_count, reasons[] }`.
 Also store `kudos_total` and `comment_total` for the year ("the community cheered you on N times").
-Photos are **not** stored; see Phase 6.
+Photos are **not** stored; see Phase 6. Until Phase 1's backfill has run, kudos and comment counts are null and the ranking rests on group size and records; the slide still works.
 
-### 5.12 `podiums` — only categories where the rider is in the top 3
+### 5.12 `podiums` (slide 8) — only categories where the rider is in the top 3; `[]` when none
 Ranked over the current window among all riders, competition rank (1, 1, 3, 4).
 Each entry: `{ category, route | company | null, rank, top: [{ user_id, name, avatar_url, value }] (ranks 1–3) }`.
 
@@ -265,7 +324,7 @@ Each entry: `{ category, route | company | null, rank, top: [{ user_id, name, av
 |---|---|---|---|
 | `most_rides` | per main route | SF2G rides on the route | 1 |
 | `fastest` | per main route | median ride speed on the route | 5 rides on the route |
-| `most_watts` | per main route | mean real watts on the route | 5 real-watt rides |
+| `most_watts` | per main route | mean real watts on the route | 5 real-watt rides (empty until Phase 1's backfill fills `device_watts`) |
 | `earliest` | per main route | median start minute (lower wins) | 5 rides on the route |
 | `longest_streak` | overall | week streak | streak of 3+ |
 | `most_partners` | overall | distinct partners | 3 partners |
@@ -280,32 +339,12 @@ two-person route produces four podiums for the same two people). Show at most
 Sort the rider's podiums by rank, then by the table order. The UI shows the
 first 4 as full podium cards and the rest as a compact list.
 
-### 5.13 `community` — always shown, identical for every rider
+### 5.13 `community` (slide 9) — always shown, identical for every rider
 Riders with 1+ SF2G ride, new riders (first ever SF2G ride inside the window),
 group rides and the biggest one, mean and median SF2G distance per rider, total
 SF2G rides, and `fitness_trend`: the median of per-rider `watts_per_beat`
 percent change over riders who qualify under 5.5 (store `riders` too; `null`
 when fewer than 5 qualify).
-
-### 5.15 `backgrounds` — which ride's photo sits behind each slide
-`backgrounds: { [slideKey]: strava_activity_id }`, chosen in SQL from the
-rider's SF2G rides in the window with `photo_count > 0`:
-
-| Slide | Ride whose photo is used |
-|---|---|
-| intro, summary | highest `memorable` score |
-| archetype, share_of_riding | most recent ride on the main route |
-| yoy, fitness | fastest ride on the main route |
-| prs | the ride of the Mussel Rock best, else the fastest ride |
-| epic | the epic ride itself |
-| crew, puller, scenic, effect | the biggest shared ride with that buddy (crew: with the top buddy) |
-| memorable | each memorable ride's own photo |
-| podiums, community | the biggest group ride |
-
-If the preferred ride has no photo, use the nearest match with one (same
-buddy, then same route, then any). Do not use one ride for more than two
-slides while unused photo rides remain. A slide with no photo at all falls
-back to a route-coloured gradient. Cap the distinct rides at 10.
 
 ### 5.14 `summary` — always shown, the main share card
 Name, year, archetype, rides and distance, then the most interesting things
@@ -314,12 +353,33 @@ fitness headline. After it, the UI shows a
 small nudge line, picked in this order: rides needed to beat last year's total;
 else a frequent rider they have not ridden with; else nothing.
 
-## 5.16 Visual language for achievements
+### 5.15 `backgrounds` — which ride's photo sits behind each slide
+`backgrounds: { [slideKey]: strava_activity_id }`, chosen in SQL from the
+rider's SF2G rides in the window with `photo_count > 0`:
+
+| Slide | Ride whose photo is used |
+|---|---|
+| intro, summary | highest `memorable` score |
+| archetype | most recent ride on the main route |
+| fitness | the ride of the Mussel Rock best, else the fastest ride on the main route |
+| yoy | the longest week streak's last ride |
+| epic | the epic ride itself |
+| crew | the biggest shared ride with the best buddy |
+| memorable | each memorable ride's own photo |
+| podiums, community | the biggest group ride |
+
+If the preferred ride has no photo, use the nearest match with one (same
+buddy, then same route, then any). Do not use one ride for more than two
+slides while unused photo rides remain. A slide with no photo at all falls
+back to a route-coloured gradient. Cap the distinct rides at 10.
+
+### 5.16 Visual language for achievements
 - **Medals**: rank 1 gold, 2 silver, 3 bronze, as a filled disc with the rank number, everywhere a ranking is shown (podiums, the archetype ladder, the summary). Ranks 4+ are plain numbers. The rider's own row is highlighted.
 - **Certified SF2Ger**: a gold seal icon with a tick, beside the title and its reason.
 - **Company podiums**: show the company icon next to the title. Reuse the glyphs the site already draws on the map (`COMPANY_ICON_SVGS` in `app/components/InteractiveMap.tsx`); move them to a shared module instead of copying.
 - **PRs**: a small gold "PR" badge beside any time that is a personal best (Mussel Rock, fastest ride). Draw our own badge; do not copy Strava's trophy artwork, which is their brand asset.
 - Colours come from tokens (`--gold`, `--silver`, `--bronze`) and must pass contrast on the photo scrim.
+- Layout reference: `docs/wrapped/mock.html` (open it in a browser). Follow its structure: eyebrow label, one large headline per slide, content anchored to the bottom over the photo, progress segments on top, `SF2G WRAPPED` and `sf2ging.com` at the foot. Its colours and fonts are a starting point; align them with the site's existing CSS tokens.
 
 ## 6. Copy (OWNER DECISION — placeholders until approved)
 
@@ -345,12 +405,15 @@ archetype, so the owner can edit titles without touching components.
 | 12 | `lone_wolf` | The Lone Wolf | 5+ rides and fewer than 10% are shared rides |
 | 13 | `rider` | {Route} Rider | Fallback |
 
-A secondary trait may be shown as a subtitle (for example "Skyline Royalty ·
-part-time Half Moon Lunatic"): store `secondary` = the next matching key, if any.
+The next matching key is stored as `secondary` and shown as the subline
+("Skyline Royalty" / "Part-time Half Moon Lunatic"). Skip `rider` and a key
+for the same trait as the primary.
 
 ### 6.2 Slide titles (drafts)
-- puller: "Your tow truck"
-- scenic: "Your coffee-pace partner"
+- puller chip: "tow truck"
+- scenic chip: "coffee pace"
+- epic eyebrow: "What the hell did you do?"
+- fitness title: "Yes. {N} ways." or the headline metric
 - epic (crazy tier): "This does not count as a commute"
 - epic, weird-route call-out: "You did the weird ones. Why would you do this to yourself?"
 - Mussel Rock PR: "You beat the Rock"
@@ -364,6 +427,8 @@ must pass before pushing; `pnpm test:db` and `pnpm e2e` need Docker (if it is
 unavailable locally, say so in the PR and rely on CI).
 
 ### Phase 0 — repair shared-ride detection (blocks every buddy slide)
+A separate session was started on 2026-12-03 to do this ("Audit and repair shared rides / group rides"). Check for its PR before starting; if it has merged, skip to Phase 1 and use its "rode together" rule wherever this plan says `overlap >= 0.3`.
+
 Production check on 2026-12-03: candidate pairs in `ride_co_occurrences` per month were 101–177 from January to June 2026, 62 in July, then 2, 6, 2 in August–October and none in November, while riders kept riding together (two riders starting within 5 minutes of each other on Skyline on a dozen autumn mornings have no pair row). Separately, about a quarter of candidate pairs score under the 0.3 overlap threshold, including pairs that started the same minute on the same route and rode at the same speed (scores of 0.12–0.27), probably because they ride to different offices.
 1. Reproduce on the fixture DB and find why pairs stopped appearing after mid-July 2026 (is `refresh_ride_co_occurrences` still being run by the `refresh_views` job? did a later migration change what it reads?). Write the failing test first.
 2. Decide and test a better "rode together" rule for riders with different destinations: for example overlap measured over the shared first part of the route, or start within 10 minutes plus overlap of the first 20 km. Changing this changes network and group-ride goldens: explain each changed number in the PR.
@@ -385,41 +450,44 @@ Acceptance: unit test for the mapper; all suites green; no extra Strava or Supab
 ### Phase 2 — the numbers (SQL) and storage
 1. Extend fixtures so at least: one rider has rides in both years, one is first-year, one has real watts + heart rate in both years, three riders share rides (one pair with 2+ shared rides at clearly different speeds), one rider has a weird route and an epic ride, and one has Mussel Rock efforts in both years, and one has 10+ main-route rides that get steadily faster through the year (for `fitness`).
 2. Migration `052_wrapped.sql`:
-   - table `wrapped` (4.1);
+   - tables `wrapped` and `wrapped_years` (4.1);
    - `compute_wrapped(p_user uuid, p_year int, p_cutoff date) RETURNS jsonb` — one rider's `WrappedData`;
-   - `generate_wrapped(p_year int, p_cutoff date, p_limit int DEFAULT 10) RETURNS int` — computes up to `p_limit` riders who have no row for `(year, cutoff)` yet, upserts them keeping `dismissed_at`, returns how many riders remain;
+   - `generate_wrapped(p_year int, p_limit int DEFAULT 10) RETURNS int` — reads cutoff and generation from `wrapped_years`, computes up to `p_limit` stale riders (4.1), upserts them keeping `dismissed_at`, returns how many stale riders remain;
    - both `SECURITY DEFINER`, `SET search_path = public`, execute revoked from `PUBLIC, anon, authenticated`, granted to `service_role`.
    - Rankings and community numbers are the same for every rider: compute them set-based once per call (CTEs or a helper function), not once per rider per category.
    - API roles have an 8 s statement timeout. `p_limit` exists so a call stays well under it; measure on the fixture DB and note the timing in the PR.
 3. `app/lib/wrapped.ts`: the TypeScript types for `WrappedData`.
-4. Tests in `app/server/__test__/db/wrapped.test.ts`, following `report.test.ts`: recompute each number independently in TypeScript from raw fixture rows and compare. Cover at least: window boundaries (a ride on the cutoff date counts, the day after does not; the previous window ends one year before the cutoff), hidden and private rides excluded, every `yoy` row, puller/scenic selection and their thresholds, podium ranks with a tie, minimum-ride thresholds, archetype precedence, `fitness` null when under 5 rides, and that heart-rate values appear only under `fitness`.
+4. Tests in `app/server/__test__/db/wrapped.test.ts`, following `report.test.ts`: recompute each number independently in TypeScript from raw fixture rows and compare. Cover at least: window boundaries (a ride on the cutoff date counts, the day after does not; the previous window ends one year before the cutoff), hidden and private rides excluded, every `yoy` row, puller/scenic selection and their thresholds, podium ranks with a tie, minimum-ride thresholds, archetype precedence, `fitness` null when under 6 main-route rides, the short deck for a one-ride rider (every optional block null, summary still valid), a deauthorized rider absent from every list, the Mussel Rock constant pointing at `16921962`, and regeneration after a generation bump keeping `dismissed_at`.
+5. Coverage check: a test that runs `compute_wrapped` for **every** fixture rider and asserts it returns valid `WrappedData` (no SQL error, no null in a non-nullable field). Generation for everyone must never fail because of one rider's odd data; inside `generate_wrapped`, catch a per-rider failure, record it (`reportError` scope `wrapped`), and continue.
 
 ### Phase 3 — server functions, dismissal, automation
 1. `app/server/wrapped.ts` with `…Impl` functions and thin `createServerFn` wrappers:
-   - `fetchMyWrappedStatus()` → `[{ year, generated_at, dismissed }]`;
+   - `fetchMyWrappedStatus()` → `[{ year, published_at, dismissed }]` for published years;
    - `fetchMyWrapped({ year })` → `WrappedData | null`;
    - `dismissWrapped({ year })` → sets `dismissed_at = now()` if null;
-   - `generateWrapped({ year, cutoff })` → admin only, starts with `await assertAdmin()`, calls `generate_wrapped` once and returns the remaining count;
-   - `fetchWrappedAudit({ year })` → admin only: every rider's `{ user_id, name, generated_at, dismissed, slides_present[], archetype }`;
+   - `generateWrapped({ year, cutoff?, regenerate? })` → admin only, starts with `await assertAdmin()`; creates or updates the `wrapped_years` row (`regenerate` bumps `generation`), calls `generate_wrapped` once and returns the remaining count;
+   - `publishWrapped({ year, published })` → admin only: sets or clears `published_at`;
+   - `fetchWrappedAudit({ year })` → admin only: every rider's `{ user_id, name, rides, generated_at, stale, dismissed, slides_present[], archetype, flags[] }`;
    - `fetchWrappedForRider({ year, userId })` → admin only: that rider's `WrappedData`.
    Each makes one Supabase request.
 2. `app/queries/wrapped.ts`: TanStack Query options, like the other files in `app/queries`.
-3. Automation: add cron `"0 17 1 12 *"` to `wrangler.jsonc` and map it in `app/ssr.tsx` like the report crons. It calls `generate_wrapped(year, Nov 30)` once. While it returns a remaining count above 0, the existing 5-minute tick continues the work; gate that check to December (LA) so the rest of the year pays nothing. Record failures with `reportError`.
+3. Automation: add cron `"0 17 1 12 *"` to `wrangler.jsonc` and map it in `app/ssr.tsx` like the report crons. It creates the `wrapped_years` row (cutoff 30 November) and calls `generate_wrapped(year)` once. While it returns a remaining count above 0, the existing 5-minute tick continues the work; gate that check to December (LA) so the rest of the year pays nothing. Record failures with `reportError`.
 4. DevTools: a "Generate Wrapped" control (year + cutoff) that calls `generateWrapped` repeatedly until 0 remain. This is how 2026 is launched.
-   Generating does **not** make a wrapped visible to riders: add `published_at timestamptz` to a one-row-per-year table `wrapped_years (year, cutoff, published_at)`. Riders' functions return nothing for an unpublished year; the auto-open window is the 31 days after `published_at`. DevTools gets a "Publish" button. The 1 December cron generates and publishes in one step unless `wrapped_years.hold` is set.
-   Audit page (admin only, e.g. `/wrapped-audit`): a table of all riders for a year from `fetchWrappedAudit` (archetype, which slides they get, dismissed or not) and a "View" action that opens the normal modal with `fetchWrappedForRider` data in a read-only audit mode (no dismissal, no analytics events, a banner naming whose wrapped it is).
+   Generating does **not** make a wrapped visible to riders (`wrapped_years.published_at`, 4.1). Riders' functions return nothing for an unpublished year; the auto-open window is the 31 days after `published_at`. DevTools gets "Regenerate everyone" and "Publish" / "Unpublish" buttons. The 1 December cron publishes automatically once no stale riders remain, unless `wrapped_years.hold` is set.
+   Audit page (admin only, e.g. `/wrapped-audit`): a table of all riders for a year from `fetchWrappedAudit` (archetype, which slides they get, dismissed or not) and a "View" action that opens the normal modal with `fetchWrappedForRider` data in a read-only audit mode (no dismissal, no analytics events, a banner naming whose wrapped it is). The table is sortable and filterable by flag so the owner can audit everyone quickly, with previous/next rider buttons inside the modal.
+   Audit flags, computed in `compute_wrapped` into `flags[]`: `short_deck`, `no_partners`, `no_power`, `estimated_watts`, `thin_previous`, `extreme_distance` (a ride over 300 km), `extreme_speed` (a ride averaging over 40 km/h), `no_photos`, `name_missing`. Flags never change what the rider sees; they tell the owner where to look. To remove a bad ride, hide it with the existing ride-override tools and regenerate.
 5. Tests: non-admin cannot call the audit functions; an unpublished year is invisible to riders but visible in audit; no session returns null/empty; a rider cannot read or dismiss another rider's wrapped; dismissal persists and survives regeneration; non-admin cannot generate; cron mapping test like `cron-route.test.ts`.
 
 ### Phase 4 — the modal
 Files in `app/components/wrapped/`: `WrappedModal.tsx`, one component per slide, `wrapped.css`.
 1. Use the native `<dialog>` pattern from `SyncPromptDialog.tsx`. Mount once in `app/routes/__root.tsx`.
-2. Auto-open when: the rider is logged in, `fetchMyWrappedStatus` has a year with `dismissed === false` and `generated_at` within the last 31 days. Closing by any means calls `dismissWrapped`. It must never auto-open again after that, on any device.
+2. Auto-open when: the rider is logged in, `fetchMyWrappedStatus` has a published year with `dismissed === false` and `published_at` within the last 31 days. Closing by any means calls `dismissWrapped`. It must never auto-open again after that, on any device.
 3. Profile (`app/routes/profile/$userId.tsx`): on the rider's **own** profile only, show a "`Y` Wrapped" button per stored year that opens the modal. Re-opening does not change `dismissed_at`.
 4. Navigation: progress segments at the top; tap right/left halves and horizontal swipe (pointer events, 40 px threshold) on touch; visible Next/Back buttons plus Left/Right arrow keys on desktop; Esc closes. Skip slides whose data is `null`.
 5. Full-height on mobile, fixed 9:16 card centred on desktop. Vanilla CSS, both themes, `prefers-reduced-motion` respected. Units through `useUnit`.
 6. Other riders' names link to their profiles; group rides link to the group ride page.
 7. PostHog events: `wrapped_opened` (auto or button), `wrapped_slide_viewed` (slide key), `wrapped_completed`, `wrapped_dismissed`.
-8. Tests: component tests with a full fixture `WrappedData` and with every optional slide `null`; keyboard navigation; auto-open rules. One Playwright smoke test: log in as a fixture rider, modal opens, advance to the last slide, close, reload, it stays closed.
+8. Tests: component tests with a full fixture `WrappedData`, with every optional slide `null`, and with the short deck; keyboard navigation; auto-open rules. One Playwright smoke test: log in as a fixture rider, modal opens, advance to the last slide, close, reload, it stays closed.
 
 ### Phase 5 — sharing
 1. Each slide renders inside a fixed 1080×1920 "share frame" variant that includes the SF2G logo and `sf2ging.com` at the bottom, plus a faint diagonal `sf2ging.com` watermark across the card that stays legible if the image is cropped.
@@ -450,8 +518,17 @@ Files in `app/components/wrapped/`: `WrappedModal.tsx`, one component per slide,
 - Changing an existing golden number needs a sentence in the PR saying why.
 - Do not add an email, a weather stat, or a public URL for a wrapped.
 
-## 9. Open items for the owner
+## 9. Launch checklist for 2026 (in order)
+
+1. Phase 0 merged and its production backfill run by Phillip; pairs per month look continuous through the year.
+2. Phase 1 merged, migration applied, Worker deployed, then a `backfill` sync job run for every rider so kudos, photos, PR counts and `device_watts` exist for 2025–2026.
+3. Phases 2–6 merged and deployed (migration first).
+4. DevTools → Generate Wrapped for 2026 with the chosen cutoff, until 0 remain.
+5. Owner audits on `/wrapped-audit`: every rider with a flag, the five most frequent riders, and at least three short-deck riders. Fix data (hide bad rides) or formulas, "Regenerate everyone", repeat.
+6. Owner presses Publish. The modal auto-opens for 31 days.
+
+## 10. Open items for the owner
 
 1. Approve or edit the archetype names and slide titles in section 6.
-2. Fitness slide: hide it when the rider got less fit (default), or always show it?
-3. Shared images: keep other riders' full names (default), or first names only?
+2. Shared images: keep other riders' full names (default), or first names only?
+3. The AI-chip comparison uses 700 W per chip; confirm the figure and wording.

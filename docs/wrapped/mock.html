@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SF2G Wrapped Mock</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Layout: one phone-shaped story card, swiped sideways; dawn-commute palette, single dark look. */
+:root {
+  color-scheme: dark;
+  --night: #0c1424; --ink: #f6f1e7; --mute: #b9c2d3; --dawn: #ff8a3d; --rose: #ff5c7a; --fog: #7fd1c8; --line: rgba(246,241,231,.18); --gold: #f5c542; --silver: #cfd6e0; --bronze: #d08a4e;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: "Barlow", system-ui, sans-serif;
+}
+html, body { height: 100%; }
+body { background: var(--night); color: var(--ink); font-family: var(--body); font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); box-sizing: border-box; }
+.note { color: var(--mute); font-size: 13px; max-width: 400px; text-align: center; margin: 0; }
+.frame { position: relative; width: 100%; max-width: 400px; flex: 1; min-height: 520px; max-height: 720px; border-radius: 22px; overflow: hidden; background: #111a2e; }
+.bars { position: absolute; z-index: 3; top: 10px; left: 12px; right: 12px; display: flex; gap: 4px; }
+.bars i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); }
+.bars i.on { background: var(--ink); }
+.deck { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.deck::-webkit-scrollbar { display: none; }
+.slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 44px 22px 58px; box-sizing: border-box; }
+.slide::before { content: ""; position: absolute; inset: 0; z-index: 0; background: var(--photo); }
+.slide::after { content: ""; position: absolute; inset: 0; z-index: 0; background: linear-gradient(180deg, rgba(12,20,36,.25) 0%, rgba(12,20,36,.72) 45%, rgba(12,20,36,.96) 100%); }
+.slide > * { position: relative; z-index: 1; }
+.photo-tag { position: absolute; top: 26px; right: 14px; font-size: 11px; letter-spacing: .04em; color: var(--mute); border: 1px dashed var(--line); padding: 3px 7px; border-radius: 6px; }
+.eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--dawn); font-weight: 600; margin: 0; }
+h2 { font-family: var(--display); font-weight: 800; font-size: 46px; line-height: .95; margin: 0; text-transform: uppercase; text-wrap: balance; }
+h2 em { font-style: normal; color: var(--dawn); }
+.big { font-family: var(--display); font-weight: 800; font-size: 92px; line-height: .85; color: var(--dawn); }
+p { margin: 0; color: var(--ink); line-height: 1.4; }
+.sub { color: var(--mute); }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+.stat b { display: block; font-family: var(--display); font-size: 30px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12px; color: var(--mute); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+th { text-align: left; font-weight: 500; color: var(--mute); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 4px 0; }
+td { padding: 6px 0; border-top: 1px solid var(--line); }
+td:not(:first-child), th:not(:first-child) { text-align: right; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.row b { font-weight: 600; }
+.row span { color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row.you { background: rgba(255,138,61,.16); margin-inline: -8px; padding-inline: 8px; border-radius: 8px; border-top-color: transparent; }
+.row i { font-style: normal; font-weight: 600; margin-left: 6px; }
+.up { color: var(--fog); } .flat { color: var(--mute); }
+.chip { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+.chip.fast { background: var(--dawn); color: var(--night); } .chip.slow { background: var(--fog); color: var(--night); }
+.medal.g, .medal.s, .medal.b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--night); font-size: 14px; vertical-align: middle; }
+.medal.g { background: var(--gold); } .medal.s { background: var(--silver); } .medal.b { background: var(--bronze); }
+.co { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #4285f4; color: #fff; font: 900 22px Arial, sans-serif; vertical-align: middle; margin-right: 8px; }
+.seal { display: flex; align-items: center; gap: 10px; }
+.seal svg { flex: none; }
+.pr { display: inline-block; background: var(--gold); color: var(--night); font: 800 12px var(--display); letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
+.chart { display: flex; flex-direction: column; gap: 2px; }
+.chart header { display: flex; justify-content: space-between; align-items: baseline; }
+.chart header b { font-weight: 600; } .chart header span { color: var(--mute); font-size: 13px; font-variant-numeric: tabular-nums; }
+.chart svg { width: 100%; height: 54px; display: block; overflow: visible; }
+.axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--mute); letter-spacing: .06em; }
+.medal { font-family: var(--display); font-weight: 800; color: var(--dawn); margin-right: 8px; }
+.flag { font-size: 12px; color: var(--fog); border-left: 2px solid var(--fog); padding-left: 8px; }
+.mark { position: absolute; z-index: 2; bottom: 16px; left: 22px; right: 22px; display: flex; justify-content: space-between; font-size: 12px; letter-spacing: .08em; color: var(--mute); }
+.mark b { color: var(--ink); font-family: var(--display); font-size: 15px; letter-spacing: .06em; }
+.nav { display: flex; gap: 10px; align-items: center; }
+.nav button { font: 600 14px var(--body); color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 8px 18px; cursor: pointer; }
+.nav button:focus-visible { outline: 2px solid var(--dawn); outline-offset: 2px; }
+.nav span { color: var(--mute); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 44px; text-align: center; }
+@media (prefers-reduced-motion: no-preference) { .deck { scroll-behavior: smooth; } }
+</style>
+
+<p class="note">Layout reference for SF2G Wrapped. All names are fictional. Swipe, or use the buttons or arrow keys.</p>
+
+<div class="frame">
+  <div class="bars" id="bars"></div>
+  <div class="deck" id="deck" tabindex="0" aria-label="Wrapped slides">
+
+    <section class="slide" style="--photo: linear-gradient(160deg,#27406b,#ff8a3d 70%,#ff5c7a)">
+      <span class="photo-tag">photo: your most-loved ride</span>
+      <p class="eyebrow">Ada Lovelace · 2026</p>
+      <div class="big">54</div>
+      <h2>SF2Gs this year</h2>
+      <div class="grid">
+        <div class="stat"><b>10.7%</b><span>of the way around the Earth (2,674 mi)</span></div>
+        <div class="stat"><b>5 Everests</b><span>climbed (148,551 ft)</span></div>
+        <div class="stat"><b>141 hrs</b><span>on the bike</span></div>
+        <div class="stat"><b>44 hrs</b><span>of one AI chip, powered by your legs</span></div>
+      </div>
+      <p class="sub">You put 30.5 kWh through the pedals. A data-centre AI chip draws about 700 watts.</p>
+    </section>
+
+    <section class="slide" style="--photo: linear-gradient(200deg,#16324a,#2f6f6a 60%,#7fd1c8)">
+      <span class="photo-tag">photo: latest Skyline ride</span>
+      <p class="eyebrow">Your archetype</p>
+      <h2>Skyline <em>Royalty</em></h2>
+      <p class="sub">Part-time Half Moon Lunatic</p>
+      <div>
+        <div class="row"><b><span class="medal g">1</span>Ben Okafor</b><span>56 Skyline rides</span></div>
+        <div class="row"><b><span class="medal g">1</span>Cam Reyes</b><span>56</span></div>
+        <div class="row"><b><span class="medal b">3</span>Dee Tanaka</b><span>53</span></div>
+        <div class="row you"><b><span class="medal">4</span>You</b><span>48</span></div>
+        <div class="row"><b><span class="medal">5</span>Fay Lindqvist</b><span>47</span></div>
+        <div class="row"><b><span class="medal">6</span>Gus Marino</b><span>37</span></div>
+      </div>
+      <div class="seal">
+        <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><path fill="#f5c542" d="M22 2l4.6 3.4 5.7-.4 2 5.3 5.1 2.6-1.3 5.6 3 4.9-4 4.1.2 5.7-5.5 1.6-3 4.9-5.6-1.3L22 42l-4.2-3.6-5.6 1.3-3-4.9-5.5-1.6.2-5.7-4-4.1 3-4.9L1.6 12.900l5.1-2.6 2-5.3 5.7.4z"/><path fill="none" stroke="#0c1424" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" d="M14 22.500l5.500 5.500L30.500 16.500"/></svg>
+        <p><b>Certified SF2Ger</b><br><span class="sub">Top 10% by miles: #3 of 44 riders</span></p>
+      </div>
+    </section>
+
+    <section class="slide" style="--photo: linear-gradient(170deg,#1b2b52,#6a3d7a 55%,#ff5c7a)">
+      <span class="photo-tag">photo: your fastest Skyline</span>
+      <p class="eyebrow">Did you get fitter?</p>
+      <h2>5:04 off <em>Mussel Rock</em></h2>
+      <p>15:38 in January, <b>10:34</b> on 27 October <span class="pr">PR</span><br><span class="sub">10 new bests this year · fastest of 14 riders</span></p>
+      <div class="chart">
+        <header><b>Average power on Skyline</b><span>221 W for the year · 202 → 225</span></header>
+        <svg id="c-power" viewBox="0 0 300 54" preserveAspectRatio="none" role="img" aria-label="Average power by month, trending up from 202 to 225 watts"></svg>
+      </div>
+      <div class="chart">
+        <header><b>Time to the office</b><span>2:30 → 2:22 · best month 2:17</span></header>
+        <svg id="c-time" viewBox="0 0 300 54" preserveAspectRatio="none" role="img" aria-label="Typical time to the office by month, from 2 hours 30 to 2 hours 22"></svg>
+        <div class="axis"><span>JAN</span><span>APR</span><span>JUL</span><span>OCT</span><span>DEC</span></div>
+      </div>
+      <p class="sub">Heart rate: 145 → 138 bpm at higher power.</p>
+    </section>
+
+    <section class="slide" style="--photo: linear-gradient(150deg,#0f2a3d,#1f6a8a 50%,#ffd27a)">
+      <span class="photo-tag">photo: from the 125-miler</span>
+      <p class="eyebrow">What the hell did you do?</p>
+      <div class="big">125.8</div>
+      <h2>Miles to work. Why?</h2>
+      <p>"SF 2 MTV, SC way", 23 July, with 3 others. Nearly three normal SF2Gs in one morning.</p>
+      <div>
+        <div class="row"><b>Fastest: "Speedy SF2G"</b><span>21.2 mph · 6 May</span></div>
+        <p class="sub">with Ben Okafor, Hal Ito, Lee Varga, Max Dunn and Nia Bell</p>
+        <div class="row"><b>Slowest: "A friend’s first SF2G!"</b><span>14.4 mph · 26 June</span></div>
+        <p class="sub">Slowest ride of your year, and probably someone's best.</p>
+      </div>
+    </section>
+
+    <section class="slide" style="--photo: linear-gradient(190deg,#2a2148,#b0486a 60%,#ff8a3d)">
+      <span class="photo-tag">photo: a ride with your best buddy</span>
+      <p class="eyebrow">Your best buddy</p>
+      <h2>Ben <em>Okafor</em></h2>
+      <p>20 rides together this year, out of 22 riders who shared your road.</p>
+      <div>
+        <div class="row"><b>2 · Fay Lindqvist</b><span>16 rides</span></div>
+        <div class="row"><b>3 · Dee Tanaka</b><span>11 rides</span></div>
+        <div class="row"><b>4 · Hal Ito <i class="chip fast">tow truck</i></b><span>9 rides · +1.0 mph</span></div>
+        <div class="row"><b>5 · Ivy Chen <i class="chip slow">coffee pace</i></b><span>9 rides · −0.5 mph</span></div>
+      </div>
+    </section>
+
+    <section class="slide" style="--photo: linear-gradient(165deg,#13233f,#3a5a9a 55%,#ff8a3d)">
+      <span class="photo-tag">photo: a group ride</span>
+      <p class="eyebrow">Podiums</p>
+      <h2><span class="co">G</span><em>#1</em> Google commuter</h2>
+      <div>
+        <div class="row you"><b><span class="medal g">1</span>You</b><span>50 rides</span></div>
+        <div class="row"><b><span class="medal s">2</span>Jo Park</b><span>25</span></div>
+        <div class="row"><b><span class="medal b">3</span>Kit Novak</b><span>13</span></div>
+      </div>
+      <p class="sub">Also on the podium:</p>
+      <div>
+        <div class="row"><b><span class="medal g">1</span>Most Half Moon Bayways</b><span>6 rides</span></div>
+        <div class="row"><b><span class="medal g">1</span>Fastest up Mussel Rock</b><span>10:34</span></div>
+        <div class="row"><b><span class="medal b">3</span>Most SF2G miles</b><span>2,674 mi</span></div>
+      </div>
+    </section>
+
+    <section class="slide" style="--photo: linear-gradient(180deg,#27406b,#ff5c7a 65%,#ff8a3d)">
+      <span class="photo-tag">photo: your most-loved ride</span>
+      <p class="eyebrow">Your 2026, wrapped</p>
+      <h2>Ada Lovelace<br><em>Skyline Royalty</em></h2>
+      <div class="grid">
+        <div class="stat"><b>54</b><span>SF2Gs · 2,674 miles</span></div>
+        <div class="stat"><b>#1</b><span>Google commuter</span></div>
+        <div class="stat"><b>125.8 mi</b><span>craziest ride</span></div>
+        <div class="stat"><b>10:34</b><span>Mussel Rock PR, #1 this year</span></div>
+      </div>
+      <div>
+        <div class="row"><b>Best buddy</b><span>Ben Okafor · 20 rides</span></div>
+        <div class="row"><b>Fitter?</b><span>5:04 off Mussel Rock</span></div>
+      </div>
+    </section>
+
+  </div>
+  <div class="mark"><b>SF2G WRAPPED</b><span>sf2ging.com</span></div>
+</div>
+
+<div class="nav">
+  <button id="prev" type="button">Back</button>
+  <span id="count">1 / 7</span>
+  <button id="next" type="button">Next</button>
+</div>
+
+<script>
+const deck = document.getElementById('deck'), slides = [...deck.children], bars = document.getElementById('bars'), count = document.getElementById('count');
+slides.forEach(() => bars.appendChild(document.createElement('i')));
+const current = () => Math.round(deck.scrollLeft / deck.clientWidth);
+const go = i => deck.scrollTo({ left: Math.max(0, Math.min(slides.length - 1, i)) * deck.clientWidth });
+const paint = () => { const c = current(); [...bars.children].forEach((b, i) => b.classList.toggle('on', i <= c)); count.textContent = (c + 1) + ' / ' + slides.length; };
+deck.addEventListener('scroll', paint, { passive: true });
+document.getElementById('prev').onclick = () => go(current() - 1);
+document.getElementById('next').onclick = () => go(current() + 1);
+document.addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(current() + 1); if (e.key === 'ArrowLeft') go(current() - 1); });
+paint();
+// Monthly sparkline with a least-squares trend line. Points are [month, value].
+function spark(id, pts, color, lowIsGood) {
+  const el = document.getElementById(id), ns = 'http://www.w3.org/2000/svg';
+  const vs = pts.map(p => p[1]), lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi - lo) * 0.2;
+  const x = m => (m - 1) / 11 * 300, y = v => 50 - (v - (lo - pad)) / (hi - lo + 2 * pad) * 46;
+  const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = vs.reduce((a, v) => a + v, 0) / n;
+  const slope = pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0) / pts.reduce((a, p) => a + (p[0] - mx) ** 2, 0);
+  const add = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); el.appendChild(e); };
+  add('line', { x1: 0, y1: y(my + slope * (1 - mx)), x2: 300, y2: y(my + slope * (12 - mx)), stroke: 'rgba(246,241,231,.55)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4', 'vector-effect': 'non-scaling-stroke' });
+  add('polyline', { points: pts.map(p => x(p[0]) + ',' + y(p[1])).join(' '), fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' });
+}
+spark('c-power', [[1,202],[2,219],[3,218],[4,227],[5,225],[6,211],[7,229],[9,219],[10,221],[11,228],[12,225]], '#ff8a3d');
+spark('c-time', [[1,150.2],[2,141.1],[3,140.1],[4,137.7],[5,137.3],[6,141.6],[7,142.9],[9,143.5],[10,142.1],[11,146.0],[12,142.2]], '#7fd1c8');
+</script>
+
+</html>
