@@ -22,11 +22,13 @@ vi.mock("../../lib/supabase", () => ({
 }));
 
 const { DRAIN_BUDGET, drainSyncJobs, runJob } = await import("../sync-drain");
-const { fetchGroupRideDetailImpl, groupRideId } = await import(
-  "../group-rides"
-);
+const { fetchGroupRideDetailImpl, groupRideId } =
+  await import("../group-rides");
 
-type Rpc = (fn: string, args?: unknown) => Promise<{ data: unknown; error: { message: string } | null }>;
+type Rpc = (
+  fn: string,
+  args?: unknown,
+) => Promise<{ data: unknown; error: { message: string } | null }>;
 
 function fakeServiceClient(rpc: Rpc) {
   const updates: unknown[] = [];

@@ -1,9 +1,12 @@
 /**
  * Server functions for the Group Rides feature.
  *
- * Group rides are derived from the existing `ride_co_occurrences` materialized
- * view using connected-component clustering. Each group ride gets a deterministic
- * ID via SHA-256 hashing of (date + route + sorted rider IDs).
+ * Group rides are connected sets of rides that were ridden together
+ * (`ride_pairs`, migration 051: same date, route and direction, starts at
+ * most 30 minutes apart, at least half of the shorter ride on the other's
+ * track). They are rebuilt per date in SQL and stored with each member's
+ * ride. Each group ride gets a deterministic ID via SHA-256 hashing of
+ * (date + route + sorted rider IDs).
  *
  * Stream data (GPS, time, power, HR) is lazily fetched from Strava on first
  * view and cached permanently in the `ride_streams` table.
@@ -90,9 +93,6 @@ export interface StreamFetchError {
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-/** Minimum spatial overlap ratio required between two routes */
-const MIN_POLYLINE_OVERLAP = 0.3;
 
 /**
  * Max IDs per Supabase .in() filter to stay within URL length limits.
@@ -312,9 +312,10 @@ export const fetchGroupRides = createServerFn({ method: "GET" })
 
 /**
  * Recompute and store all group rides (SQL: recompute_group_rides, migration
- * 040). Clusters co-riding riders per date + route into connected components
- * with the same ids as before, so /group-rides/<id> links keep working.
- * Requires the service role.
+ * 051) from the stored rode-together pairs, with the same ids as before, so
+ * /group-rides/<id> links keep working. The queue's refresh_views step already
+ * rebuilds the groups of every date it processes; this full rebuild is for
+ * DevTools and /api/cron?task=groups. Requires the service role.
  */
 export async function computeAndStoreGroupRides(): Promise<number> {
   const supabase = createServiceClient();
@@ -492,10 +493,11 @@ async function fetchAndCacheStravaStreams(
 
 /**
  * Deterministic group-ride id: first 16 hex chars of
- * SHA-256("date:route:sorted rider ids"). recompute_group_rides (SQL) uses the
- * same formula; the detail page re-derives it to validate its URL params.
+ * SHA-256("date:route:sorted rider ids"). The SQL (migration 051) uses the
+ * same formula, plus "#2" when the same riders also rode together later that
+ * day; the detail page re-derives it to validate links to old groups.
  */
-async function generateGroupRideId(
+export async function groupRideId(
   date: string,
   routeCategory: RouteCategory,
   riderIds: string[],
@@ -524,38 +526,38 @@ export async function fetchGroupRideDetailImpl(
 ): Promise<GroupRideDetail> {
   const supabase = createAnonClient();
 
-  // 1. Verify the deterministic ID matches
-  const expectedId = await generateGroupRideId(
-    data.date,
-    data.route,
-    data.riderIds,
+  // 1. The group's rides: exactly the ride each member rode (not every ride
+  //    they logged that day — an evening return is not part of a morning
+  //    group). Links to a group that no longer exists fall back to the
+  //    riders' rides on that date and route, but only when the id matches
+  //    their hash.
+  const expectedId = await groupRideId(data.date, data.route, data.riderIds);
+  const { data: ridesData, error: ridesError } = await supabase.rpc(
+    "get_group_ride_rides",
+    {
+      p_id: data.id,
+      p_date: data.date,
+      p_route: data.route,
+      p_rider_ids: expectedId === data.id ? data.riderIds : [],
+    },
   );
-  if (expectedId !== data.id) {
-    throw new Error("Group ride ID mismatch — invalid parameters.");
-  }
-
-  // 2. Fetch all rides for these riders on this date + route
-  const { data: ridesData, error: ridesError } = await supabase
-    .from("rides")
-    .select("*")
-    .in("user_id", data.riderIds)
-    .eq("ride_date", data.date)
-    .eq("route_category", data.route)
-    // Stable order: rider colors on the detail page are assigned by position.
-    .order("start_date", { ascending: true })
-    .order("id", { ascending: true });
 
   if (ridesError) {
     throw new Error(`Failed to fetch rides: ${ridesError.message}`);
   }
 
-  const rides = (ridesData ?? []) as Ride[];
+  // Ordered by start time (rider colors on the detail page follow position).
+  const rides = (ridesData ?? []) as unknown as Ride[];
+  if (rides.length === 0 && expectedId !== data.id) {
+    throw new Error("Group ride ID mismatch — invalid parameters.");
+  }
+  const riderIds = [...new Set(rides.map((r) => r.user_id))];
 
-  // 3. Fetch user data
+  // 2. Fetch user data
   const { data: usersData, error: usersError } = await supabase
     .from("users")
     .select("id, display_name, avatar_url")
-    .in("id", data.riderIds);
+    .in("id", riderIds);
 
   if (usersError) {
     throw new Error(`Failed to fetch users: ${usersError.message}`);
@@ -566,7 +568,7 @@ export async function fetchGroupRideDetailImpl(
     userMap.set(user.id, user);
   }
 
-  // 4. Check for cached streams
+  // 3. Check for cached streams
   const rideIds = rides.map((r) => r.id);
   const { data: cachedStreams } = await supabase
     .from("ride_streams")
@@ -597,7 +599,7 @@ export async function fetchGroupRideDetailImpl(
     });
   }
 
-  // 5. Fetch missing streams from Strava (sequentially to respect rate limits)
+  // 4. Fetch missing streams from Strava (sequentially to respect rate limits)
   const streamErrors: StreamFetchError[] = [];
   const rideStreamMap = new Map<
     string,
@@ -652,7 +654,7 @@ export async function fetchGroupRideDetailImpl(
     }
   }
 
-  // 6. Build rider detail array
+  // 5. Build rider detail array
   const riderDetails: GroupRideDetailRider[] = rides.map((ride) => {
     const user = userMap.get(ride.user_id);
     return {

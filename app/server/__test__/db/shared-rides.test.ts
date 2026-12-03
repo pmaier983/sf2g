@@ -71,7 +71,8 @@ function track(waypoints: LatLng[], step: number, offset = 0): LatLng[] {
   for (let d = offset % step || step; d < total; d += step) {
     while (cumulative[seg] < d) seg++;
     const [a, b] = [waypoints[seg - 1], waypoints[seg]];
-    const t = (d - cumulative[seg - 1]) / (cumulative[seg] - cumulative[seg - 1]);
+    const t =
+      (d - cumulative[seg - 1]) / (cumulative[seg] - cumulative[seg - 1]);
     out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
   }
   out.push(waypoints[waypoints.length - 1]);
@@ -198,9 +199,9 @@ describe("who rode together", () => {
     const b = await addRide(2, DAY, "06:00", track(toMountainView, 340, 120));
     await drainRidePairs(db as never);
 
-    expect((await pairsOn(DAY)).map((p) => pairKey(p.ride1_id, p.ride2_id))).toEqual([
-      pairKey(a, b),
-    ]);
+    expect(
+      (await pairsOn(DAY)).map((p) => pairKey(p.ride1_id, p.ride2_id)),
+    ).toEqual([pairKey(a, b)]);
     const groups = await groupsOn(DAY);
     expect(groups).toHaveLength(1);
     expect(groups[0].rider_count).toBe(2);
@@ -216,9 +217,9 @@ describe("who rode together", () => {
       { distance_meters: 15_000 },
     );
     await drainRidePairs(db as never);
-    expect((await pairsOn(DAY)).map((p) => pairKey(p.ride1_id, p.ride2_id))).toEqual([
-      pairKey(full, partial),
-    ]);
+    expect(
+      (await pairsOn(DAY)).map((p) => pairKey(p.ride1_id, p.ride2_id)),
+    ).toEqual([pairKey(full, partial)]);
   });
 
   it("does not pair starts more than 30 minutes apart, even when the rides overlap in time", async () => {
@@ -251,7 +252,9 @@ describe("who rode together", () => {
   it("hidden and private rides never pair", async () => {
     await addRide(1, DAY, "06:00", track(toPaloAlto, 200));
     await addRide(2, DAY, "06:00", track(toPaloAlto, 200), { is_hidden: true });
-    await addRide(3, DAY, "06:00", track(toPaloAlto, 200), { is_private: true });
+    await addRide(3, DAY, "06:00", track(toPaloAlto, 200), {
+      is_private: true,
+    });
     await drainRidePairs(db as never);
     expect(await pairsOn(DAY)).toEqual([]);
   });
@@ -261,9 +264,15 @@ describe("two rides on one date (morning commute, evening return)", () => {
   it("pairs morning with morning and evening with evening, never across", async () => {
     // Ada's morning recording ran on all day (elapsed 10 h): under the old
     // time-window rule it overlapped everyone's evening ride.
-    const adaAm = await addRide(1, RETURN_DAY, "06:00", track(toPaloAlto, 200), {
-      elapsed_time_seconds: 36_000,
-    });
+    const adaAm = await addRide(
+      1,
+      RETURN_DAY,
+      "06:00",
+      track(toPaloAlto, 200),
+      {
+        elapsed_time_seconds: 36_000,
+      },
+    );
     const benAm = await addRide(2, RETURN_DAY, "06:03", track(toPaloAlto, 260));
     const back = [...toPaloAlto].reverse();
     const adaPm = await addRide(1, RETURN_DAY, "16:20", track(back, 200));
@@ -318,7 +327,12 @@ describe("two rides on one date (morning commute, evening return)", () => {
     expect(groups).toHaveLength(2);
     expect(new Set(groups.map((g) => g.id)).size).toBe(2);
     const rideSets = groups
-      .map((g) => g.group_ride_members.map((m) => m.ride_id).sort().join(","))
+      .map((g) =>
+        g.group_ride_members
+          .map((m) => m.ride_id)
+          .sort()
+          .join(","),
+      )
       .sort();
     expect(rideSets).toEqual([am.sort().join(","), pm.sort().join(",")].sort());
 
@@ -432,7 +446,8 @@ describe("consistency on the fixture database", () => {
       parent.set(x, r);
       return r;
     };
-    for (const p of pairs ?? []) parent.set(find(p.ride1_id!), find(p.ride2_id!));
+    for (const p of pairs ?? [])
+      parent.set(find(p.ride1_id!), find(p.ride2_id!));
     const rootsByGroup = new Map<string, Set<string>>();
     for (const m of members ?? []) {
       const s = rootsByGroup.get(m.group_ride_id) ?? new Set<string>();

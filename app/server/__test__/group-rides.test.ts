@@ -89,7 +89,7 @@ describe("Server function: fetchGroupRides", () => {
     // The old 0.3 polyline-overlap constant here was never applied; the
     // rule lives in process_ride_pairs.
     expect(serverSource).not.toContain("MIN_POLYLINE_OVERLAP");
-    expect(serverSource).toContain('rpc("get_group_ride_rides"');
+    expect(serverSource).toMatch(/rpc\(\s*"get_group_ride_rides"/);
   });
 
   it("uses page size of 25", () => {
