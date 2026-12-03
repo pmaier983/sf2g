@@ -22,13 +22,14 @@ default given, keep it in one obvious place, and list it in the PR description.
 | Years compared | Wrapped year `Y` against `Y-1` only. No all-time stats |
 | Visibility | Only the rider can open their own wrapped. No public link |
 | Other riders' names | Full display names of other riders are shown (buddies, podiums). No opt-out |
-| Heart rate | Never shown to anyone but the rider it belongs to, in any form, including ranks |
+| Heart rate | Preference, not a hard rule: keep heart rate out of other riders' wrapped by default, but it may be used where it makes a slide better (owner said this is fine to relax) |
 | Auto-open | Opens automatically once. Dismissal is stored on the server, per rider and year, never in localStorage |
 | Launch window | Auto-open only during the 31 days after generation. After that, button only |
 | Re-open | A "`Y` Wrapped" button on the rider's own profile, one per stored year |
 | Yearly automation | Generated automatically on 1 December for that year. 2026 is generated manually when the feature ships |
 | Navigation | Mobile: swipe and tap. Desktop: Next/Back buttons and arrow keys |
-| Sharing | Every slide has a share button that produces an image carrying a link to sf2ging.com |
+| Sharing | Every slide has a share button that produces an image carrying a link to sf2ging.com and a visible sf2ging.com watermark |
+| Audit | The owner (admin) can open any rider's wrapped, before and after launch |
 | Year-over-year slide | Shows every stat in section 5.3, whether it went up or down |
 | Scenic-pace ("who do you ride slowly with") slide | Keep it. It is meant to be funny |
 | Emails | Send none |
@@ -144,6 +145,11 @@ One of the archetypes in section 6.1: `{ key, route }`. First matching rule wins
 If there is no previous-window ride, set `yoy = null`; the archetype is then
 "Fresh Legs" and the intro slide says it is their first year.
 
+When the previous window has fewer than 5 SF2G rides, set `thin_previous: true`:
+the UI then titles the slide "Your first full year" and shows the current
+values with the previous ones as a small footnote, without percent changes
+(a rider who joined late last year would otherwise see +2,600% on every row).
+
 Each row is `{ key, current, previous }` (either may be `null` when it cannot
 be computed). Show **every** row that has both values, with the difference and
 percent change. Use an up or down arrow in a neutral colour; never red.
@@ -178,7 +184,7 @@ Efficiency of a ride = watts per heartbeat = `average_watts / average_heartrate`
 - Needs 5+ qualifying rides in each window. Value per window = median efficiency. Store both and the percent change, with `metric: "watts_per_beat"`.
 - Fallback when that is not met: `metric: "speed_per_beat"` = `speed / average_heartrate` on the main route, 5+ rides in each window.
 - **OWNER DECISION (default)**: show the slide only when the change is `>= -1%`. Otherwise `fitness = null`.
-- This object must never appear in another rider's snapshot or in any ranking.
+- By default this object stays in the rider's own snapshot. Not a hard rule (section 1).
 
 ### 5.6 `prs` — `null` when it would be empty
 - `route_bests`: for each route with 3+ rides in the current window, the fastest ride speed this year and the best in the previous window (may be `null`). Flag `improved`.
@@ -204,6 +210,8 @@ For rider U and each partner P with **2+** shared rides in the window:
 
 Comparing against other group rides, not solo rides, is deliberate: drafting
 makes every group ride faster, so a solo baseline would make everyone a puller.
+
+Rank partners with 3+ shared rides ahead of those with 2, so one fast day does not outrank a regular buddy.
 
 - `puller` = partner with the largest `delta`, if `delta >= +0.2 m/s`.
 - `scenic` = partner with the smallest `delta`, if `delta <= -0.2 m/s`. Must be a different person from `puller`.
@@ -245,15 +253,14 @@ Each entry: `{ category, route | company | null, rank, top: [{ user_id, name, av
 
 A category with fewer than 3 qualifying riders still ranks whoever qualifies.
 Sort the rider's podiums by rank, then by the table order. The UI shows the
-first 4 as full podium cards and the rest as a compact list. Never add a heart
-rate category.
+first 4 as full podium cards and the rest as a compact list.
 
 ### 5.13 `community` — always shown, identical for every rider
 Riders with 1+ SF2G ride, new riders (first ever SF2G ride inside the window),
 group rides and the biggest one, mean and median SF2G distance per rider, total
 SF2G rides, and `fitness_trend`: the median of per-rider `watts_per_beat`
 percent change over riders who qualify under 5.5 (store `riders` too; `null`
-when fewer than 5 qualify). No individual's heart rate is exposed by this.
+when fewer than 5 qualify).
 
 ### 5.14 `summary` — always shown, the main share card
 Name, year, archetype, rides, distance, elevation, top buddy, best podium (if
@@ -321,19 +328,23 @@ Acceptance: unit test for the mapper; all suites green; no extra Strava or Supab
    - Rankings and community numbers are the same for every rider: compute them set-based once per call (CTEs or a helper function), not once per rider per category.
    - API roles have an 8 s statement timeout. `p_limit` exists so a call stays well under it; measure on the fixture DB and note the timing in the PR.
 3. `app/lib/wrapped.ts`: the TypeScript types for `WrappedData`.
-4. Tests in `app/server/__test__/db/wrapped.test.ts`, following `report.test.ts`: recompute each number independently in TypeScript from raw fixture rows and compare. Cover at least: window boundaries (a ride on the cutoff date counts, the day after does not; the previous window ends one year before the cutoff), hidden and private rides excluded, every `yoy` row, puller/scenic selection and their thresholds, podium ranks with a tie, minimum-ride thresholds, archetype precedence, `fitness` null when under 5 rides, and that no other rider's heart rate appears anywhere in a snapshot (search the JSON for heart-rate keys outside `fitness`).
+4. Tests in `app/server/__test__/db/wrapped.test.ts`, following `report.test.ts`: recompute each number independently in TypeScript from raw fixture rows and compare. Cover at least: window boundaries (a ride on the cutoff date counts, the day after does not; the previous window ends one year before the cutoff), hidden and private rides excluded, every `yoy` row, puller/scenic selection and their thresholds, podium ranks with a tie, minimum-ride thresholds, archetype precedence, `fitness` null when under 5 rides, and that heart-rate values appear only under `fitness`.
 
 ### Phase 3 — server functions, dismissal, automation
 1. `app/server/wrapped.ts` with `…Impl` functions and thin `createServerFn` wrappers:
    - `fetchMyWrappedStatus()` → `[{ year, generated_at, dismissed }]`;
    - `fetchMyWrapped({ year })` → `WrappedData | null`;
    - `dismissWrapped({ year })` → sets `dismissed_at = now()` if null;
-   - `generateWrapped({ year, cutoff })` → admin only, starts with `await assertAdmin()`, calls `generate_wrapped` once and returns the remaining count.
+   - `generateWrapped({ year, cutoff })` → admin only, starts with `await assertAdmin()`, calls `generate_wrapped` once and returns the remaining count;
+   - `fetchWrappedAudit({ year })` → admin only: every rider's `{ user_id, name, generated_at, dismissed, slides_present[], archetype }`;
+   - `fetchWrappedForRider({ year, userId })` → admin only: that rider's `WrappedData`.
    Each makes one Supabase request.
 2. `app/queries/wrapped.ts`: TanStack Query options, like the other files in `app/queries`.
 3. Automation: add cron `"0 17 1 12 *"` to `wrangler.jsonc` and map it in `app/ssr.tsx` like the report crons. It calls `generate_wrapped(year, Nov 30)` once. While it returns a remaining count above 0, the existing 5-minute tick continues the work; gate that check to December (LA) so the rest of the year pays nothing. Record failures with `reportError`.
 4. DevTools: a "Generate Wrapped" control (year + cutoff) that calls `generateWrapped` repeatedly until 0 remain. This is how 2026 is launched.
-5. Tests: no session returns null/empty; a rider cannot read or dismiss another rider's wrapped; dismissal persists and survives regeneration; non-admin cannot generate; cron mapping test like `cron-route.test.ts`.
+   Generating does **not** make a wrapped visible to riders: add `published_at timestamptz` to a one-row-per-year table `wrapped_years (year, cutoff, published_at)`. Riders' functions return nothing for an unpublished year; the auto-open window is the 31 days after `published_at`. DevTools gets a "Publish" button. The 1 December cron generates and publishes in one step unless `wrapped_years.hold` is set.
+   Audit page (admin only, e.g. `/wrapped-audit`): a table of all riders for a year from `fetchWrappedAudit` (archetype, which slides they get, dismissed or not) and a "View" action that opens the normal modal with `fetchWrappedForRider` data in a read-only audit mode (no dismissal, no analytics events, a banner naming whose wrapped it is).
+5. Tests: non-admin cannot call the audit functions; an unpublished year is invisible to riders but visible in audit; no session returns null/empty; a rider cannot read or dismiss another rider's wrapped; dismissal persists and survives regeneration; non-admin cannot generate; cron mapping test like `cron-route.test.ts`.
 
 ### Phase 4 — the modal
 Files in `app/components/wrapped/`: `WrappedModal.tsx`, one component per slide, `wrapped.css`.
@@ -347,11 +358,11 @@ Files in `app/components/wrapped/`: `WrappedModal.tsx`, one component per slide,
 8. Tests: component tests with a full fixture `WrappedData` and with every optional slide `null`; keyboard navigation; auto-open rules. One Playwright smoke test: log in as a fixture rider, modal opens, advance to the last slide, close, reload, it stays closed.
 
 ### Phase 5 — sharing
-1. Each slide renders inside a fixed 1080×1920 "share frame" variant that includes the SF2G logo and `sf2ging.com` at the bottom.
+1. Each slide renders inside a fixed 1080×1920 "share frame" variant that includes the SF2G logo and `sf2ging.com` at the bottom, plus a faint diagonal `sf2ging.com` watermark across the card that stays legible if the image is cropped.
 2. Share button on every slide: render the frame to PNG (lazy-load `html-to-image` on first use so it stays out of the main bundle), then
    - if `navigator.canShare({ files })`: `navigator.share({ files, text, url: "https://sf2ging.com" })`;
    - else download the PNG and copy the link, with a toast.
-3. Other riders' names stay in shared images (**OWNER DECISION**, default yes). Heart rate numbers are replaced by the percent change only in the shared fitness image.
+3. Other riders' names stay in shared images (**OWNER DECISION**, default yes).
 4. PostHog event `wrapped_shared` with the slide key and the method.
 5. Tests: unit-test the share-vs-download branch with mocked `navigator`; a Playwright check that the share button produces a non-empty PNG download on desktop.
 
@@ -367,7 +378,7 @@ Files in `app/components/wrapped/`: `WrappedModal.tsx`, one component per slide,
 - No write of any kind to the production project. Local Supabase only.
 - No server function makes more than 3 Supabase requests; none loops over rides or riders.
 - `wrapped` is readable only through the session-bound server functions.
-- Heart rate: appears only under `fitness` in the owner's own snapshot.
+- Audit functions start with `await assertAdmin()`.
 - Hidden and private rides are excluded from every number, including the rider's own.
 - New migrations are numbered from `051`, append-only, with deploy order in the header.
 - Changing an existing golden number needs a sentence in the PR saying why.
