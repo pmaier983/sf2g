@@ -29,6 +29,7 @@ default given, keep it in one obvious place, and list it in the PR description.
 | Yearly automation | Generated automatically on 1 December for that year. 2026 is generated manually when the feature ships |
 | Navigation | Mobile: swipe and tap. Desktop: Next/Back buttons and arrow keys |
 | Sharing | Every slide has a share button that produces an image carrying a link to sf2ging.com and a visible sf2ging.com watermark |
+| Photo backgrounds | Every slide's background is one of the rider's own Strava ride photos, matched to the slide's theme, with the text still fully legible |
 | Audit | The owner (admin) can open any rider's wrapped, before and after launch |
 | Year-over-year slide | Shows every stat in section 5.3, whether it went up or down |
 | Scenic-pace ("who do you ride slowly with") slide | Keep it. It is meant to be funny |
@@ -127,6 +128,7 @@ interface WrappedData {
   fitness: Fitness | null; prs: Prs | null; epic: Epic | null; crew: Crew | null;
   puller: PaceBuddy | null; scenic: PaceBuddy | null; effect: Effect | null;
   memorable: Memorable | null; podiums: Podium[] | null; community: Community;
+  backgrounds: Record<string, number>;
   summary: Summary;
 }
 ```
@@ -273,6 +275,26 @@ SF2G rides, and `fitness_trend`: the median of per-rider `watts_per_beat`
 percent change over riders who qualify under 5.5 (store `riders` too; `null`
 when fewer than 5 qualify).
 
+### 5.15 `backgrounds` — which ride's photo sits behind each slide
+`backgrounds: { [slideKey]: strava_activity_id }`, chosen in SQL from the
+rider's SF2G rides in the window with `photo_count > 0`:
+
+| Slide | Ride whose photo is used |
+|---|---|
+| intro, summary | highest `memorable` score |
+| archetype, share_of_riding | most recent ride on the main route |
+| yoy, fitness | fastest ride on the main route |
+| prs | the ride of the Mussel Rock best, else the fastest ride |
+| epic | the epic ride itself |
+| crew, puller, scenic, effect | the biggest shared ride with that buddy (crew: with the top buddy) |
+| memorable | each memorable ride's own photo |
+| podiums, community | the biggest group ride |
+
+If the preferred ride has no photo, use the nearest match with one (same
+buddy, then same route, then any). Do not use one ride for more than two
+slides while unused photo rides remain. A slide with no photo at all falls
+back to a route-coloured gradient. Cap the distinct rides at 10.
+
 ### 5.14 `summary` — always shown, the main share card
 Name, year, archetype, rides, distance, elevation, top buddy, best podium (if
 any), and the single best `yoy` improvement (if any). After it, the UI shows a
@@ -388,12 +410,14 @@ Files in `app/components/wrapped/`: `WrappedModal.tsx`, one component per slide,
 4. PostHog event `wrapped_shared` with the slide key and the method.
 5. Tests: unit-test the share-vs-download branch with mocked `navigator`; a Playwright check that the share button produces a non-empty PNG download on desktop.
 
-### Phase 6 — photos
-1. `fetchMyWrappedPhotos({ year })`: reads the rider's snapshot (1 Supabase request), then for each `memorable` ride with `photo_count > 0` (max 3) calls Strava `GET /activities/{id}/photos?size=1200&photo_sources=true` with the rider's token. Returns `{ strava_activity_id, urls[] }`. Confirm the endpoint and parameters against Strava's current API documentation before coding.
-2. Never store photo URLs or images. Fetch when the memorable slide is first shown; cache in TanStack Query for the session.
-3. A lapsed Strava connection or any Strava error returns an empty list and the slide shows without photos. No error is surfaced.
-4. Photos appear only in the owner's wrapped. In the shared image, include the photo only if it can be drawn without tainting the canvas (CORS); otherwise share the slide without it.
-5. Tests: token/Strava failure paths, the max-3 cap, and that the function ignores any rider id in its input.
+### Phase 6 — photos and photo backgrounds
+1. `fetchMyWrappedPhotos({ year })`: reads the rider's snapshot (1 Supabase request), then for each distinct ride in `backgrounds` and `memorable` (max 10) calls Strava `GET /activities/{id}/photos?size=1200&photo_sources=true` with the rider's token, in parallel. Returns `{ strava_activity_id, urls[] }`. Confirm the endpoint and parameters against Strava's current API documentation before coding. Stay under the Worker's 50-subrequest limit.
+2. Never store photo URLs or images. Fetch once when the modal opens; cache in TanStack Query for the session. The first slide renders immediately on its gradient and the photo fades in.
+3. Background treatment: the photo covers the slide (`object-fit: cover`), under a dark gradient scrim strong enough that all text meets WCAG AA contrast (4.5:1) on any photo; text is always light on the scrim in both themes. Add a slight blur on stat-heavy slides (yoy, podiums). Test legibility with a pure white and a pure black test image.
+4. A lapsed Strava connection or any Strava error returns an empty list and every slide keeps its gradient. No error is surfaced.
+5. Photos appear only in the owner's wrapped. The admin audit view uses the gradients, not the rider's photos.
+6. Sharing: a canvas cannot export an image loaded from another origin without CORS. Check whether Strava's photo host sends CORS headers; if not, add `fetchWrappedPhotoBytes({ year, strava_activity_id })`, which re-derives the URL server-side for the session rider and streams the bytes (no storage, the id must be in that rider's `backgrounds`), and use it only when the rider taps share.
+7. Tests: token/Strava failure paths, the max-10 cap, the fallback order, that the functions ignore any rider id in their input, and a contrast check on the scrim.
 
 ## 8. Guardrails (check before every PR)
 
