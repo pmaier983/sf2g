@@ -415,11 +415,15 @@ describe("drain: failures, budgets and re-auth", () => {
 
 describe("maintenance jobs", () => {
   it("refresh_views and recompute_groups run as single calls", async () => {
-    // Nothing pending: one bounded step, done.
-    const r1 = await runJob(
+    // Each refresh_views run is one bounded step: it re-queues while dirty
+    // dates remain (earlier test files leave some), then finishes.
+    let r1 = await runJob(
       { id: 0, kind: "refresh_views" } as never,
       db as never,
     );
+    for (let i = 0; r1.status === "requeue" && i < 100; i++) {
+      r1 = await runJob({ id: 0, kind: "refresh_views" } as never, db as never);
+    }
     expect(r1.status).toBe("done");
     expect(r1.detail).toMatch(/0 dates left/);
     const r2 = await runJob(

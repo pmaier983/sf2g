@@ -460,11 +460,12 @@ describe("consistency on the fixture database", () => {
   });
 
   it("the fixture group days are all found", async () => {
-    // scripts/gen-fixtures.ts GROUP_DAYS: same route, same minute.
+    // scripts/gen-fixtures.ts GROUP_DAYS: same route, same minute. Fay's
+    // 2026-09-29 ride is hidden, so that group is Ada and Dee.
     const expected: Array<[string, number]> = [
       ["2026-10-13", 3],
       ["2026-10-06", 2],
-      ["2026-09-29", 3],
+      ["2026-09-29", 2],
       ["2026-08-18", 2],
       ["2025-06-10", 2],
       ["2024-05-14", 2],
