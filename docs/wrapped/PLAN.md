@@ -137,10 +137,18 @@ Define these types in `app/lib/wrapped.ts` and keep them identical to what the
 SQL returns.
 
 ### 5.1 `intro` — always shown
+Lead with the ride count, then express the totals as comparisons, with the raw number as the small print:
+- `earth_fraction` = SF2G distance / 40,075 km ("10.7% of the way around the Earth").
+- Everests = elevation / 8,849 m.
+- `energy_kwh` = sum of `kilojoules` / 3600 over SF2G rides (only rides with watts). `ai_chip_hours` = `energy_kwh` / 0.7, described as "hours of one data-centre AI chip (about 700 W)". Keep the 700 W figure as a named constant with a source comment; omit the stat when the rider has no power data.
+
+Stored fields:
 SF2G rides, distance, elevation gain, moving time, ride days (distinct dates),
 main route, count per route.
 
 ### 5.2 `archetype` — always shown
+Also store `ladder`: the ranking by ride count on the rider's main route. If the rider is in the top 3, the top 3 as a podium. If they are in the top 10, the top 3 plus the two riders above and two below them. Otherwise omit it. The rider's own row is highlighted. All rankings in this plan use competition ranking (ties share a rank and the next rank is skipped: 1, 1, 3, 4), not dense ranking.
+
 One of the archetypes in section 6.1: `{ key, route }`. First matching rule wins.
 
 ### 5.3 `yoy` — shown when the rider has at least 1 SF2G ride in the previous window
@@ -190,6 +198,7 @@ This slide is about this year, not last year. It must work for a rider with no p
 - Qualifying rides: SF2G rides on the main route with moving time 30+ minutes, in date order.
 - `early` vs `late`: split the qualifying rides into a first and second half by date. For each half store median speed, mean watts, mean heart rate and median watts per heartbeat (`average_watts / average_heartrate`), each `null` when under 3 rides have the data. Prefer real watts (`device_watts`); if the rider has none, use Strava's watts and set `watts_estimated: true` so the UI can say "estimated".
 - `by_month[]`: the same four values per calendar month with 2+ qualifying rides, for a small trend chart.
+- `improvements[]`: every metric that got better early→late, each `{ key, early, late, change }`: Mussel Rock best time, mean watts, mean heart rate (lower is better), watts per heartbeat, median speed, and **time to the office** (median moving time over main-route rides to the rider's most common `destination_company`, distance within 5% of their median). Metrics that stayed flat (under 1% change) are shown as "steady"; metrics that got worse are left off. The slide title counts them ("Yes. Four ways."). Also store `fastest_commute_seconds`.
 - `headline`: the metric with the largest positive early→late percent change, in the order watts per beat, speed, watts. If nothing improved by 1%+, the headline is the rider's best month instead ("Your strongest month was June").
 - `pr_timeline`: dates in the year when the rider set a new personal best — fastest ride speed on the main route so far this year, and (if they have segment efforts) each new best Mussel Rock time. Store count and the list (max 10).
 - `vs_previous`: the previous-window medians, only when the previous window has 5+ qualifying rides; shown as a footnote.
@@ -205,10 +214,11 @@ This slide is about this year, not last year. It must work for a rider with no p
 - `ride`: the SF2G ride with the greatest distance in the window: `{ strava_activity_id, name, ride_date, route, distance_meters, elevation_gain_meters, moving_time_seconds, group_size }`.
 - `tier`: `crazy` when 100+ miles (160,934 m), `big` when at least 1.5× the rider's median SF2G distance, else `longest`. The copy scales with the tier; `crazy` gets the loudest treatment ("125.8 miles. This does not count as a commute.").
 - `weird_routes`: weird routes ridden with counts, and for each how many riders rode it this year. When non-empty the slide adds the "you did the weird ones" call-out.
+- `fastest` and `slowest`: the rider's fastest and slowest SF2G ride by speed on a main route (full-length rides only: distance within 15% of their median on that route), each with `{ name, ride_date, speed, moving_time_seconds, companions[] }` where `companions` are the partners on that shared ride (max 5 names). The slowest ride is framed warmly (it is often someone's first SF2G).
 - `community_rank`: the rank of this ride's distance among all SF2G rides this year, when it is in the top 10.
 
 ### 5.8 `crew` — `null` when the rider has no partner in the window
-- `top`: up to 3 partners by shared-ride count; ties broken by most recent shared ride.
+- `top`: up to 5 partners by shared-ride count; ties broken by most recent shared ride. The first is the "best buddy" and gets the slide's headline and photo. Each entry carries its `delta_mps` (5.9) when computable, and the entries that are the rider's `puller` / `scenic` are flagged so the list can show a "tow truck" or "coffee pace" chip beside the name.
 - `partner_count`. (No "new partners" stat: it is unreliable for riders whose history starts recently. Owner dropped it.)
 - `biggest_group`: `{ group_ride_id, ride_date, route, rider_count }`; the UI links to `/group-rides/$groupRideId`.
 
@@ -221,7 +231,7 @@ For rider U and each partner P with **2+** shared rides in the window:
 Comparing against other group rides, not solo rides, is deliberate: drafting
 makes every group ride faster, so a solo baseline would make everyone a puller.
 
-Rank partners with 3+ shared rides ahead of those with 2, so one fast day does not outrank a regular buddy.
+Prefer regular buddies: choose among partners with 5+ shared rides when at least two exist, else 3+, else 2+, so one fast day does not outrank a regular buddy. The puller and scenic partner are shown on the crew slide (chips on the list, or a line below it when they are outside the top 5), not on separate slides.
 
 - `puller` = partner with the largest `delta`, if `delta >= +0.2 m/s`.
 - `scenic` = partner with the smallest `delta`, if `delta <= -0.2 m/s`. Must be a different person from `puller`.
@@ -247,7 +257,7 @@ Also store `kudos_total` and `comment_total` for the year ("the community cheere
 Photos are **not** stored; see Phase 6.
 
 ### 5.12 `podiums` — only categories where the rider is in the top 3
-Ranked over the current window among all riders, dense rank, ties share a rank.
+Ranked over the current window among all riders, competition rank (1, 1, 3, 4).
 Each entry: `{ category, route | company | null, rank, top: [{ user_id, name, avatar_url, value }] (ranks 1–3) }`.
 
 | category | Scope | Value | Minimum to qualify |
@@ -260,6 +270,7 @@ Each entry: `{ category, route | company | null, rank, top: [{ user_id, name, av
 | `most_partners` | overall | distinct partners | 3 partners |
 | `most_distance` | overall | total SF2G distance | 1 |
 | `most_rides_overall` | overall | total SF2G rides | 1 |
+| `mussel_rock` | overall | best Mussel Rock time (lower wins) | has segment efforts |
 | `top_commuter` | per destination company | SF2G rides to that company | company has 3+ riders |
 
 A category needs at least 3 qualifying riders to exist at all (otherwise a
@@ -296,8 +307,9 @@ slides while unused photo rides remain. A slide with no photo at all falls
 back to a route-coloured gradient. Cap the distinct rides at 10.
 
 ### 5.14 `summary` — always shown, the main share card
-Name, year, archetype, rides, distance, elevation, top buddy, best podium (if
-any), and the single best `yoy` improvement (if any). After it, the UI shows a
+Name, year, archetype, rides and distance, then the most interesting things
+only: best buddy, every podium (best first, max 3), the epic ride, and the
+fitness headline. After it, the UI shows a
 small nudge line, picked in this order: rides needed to beat last year's total;
 else a frequent rider they have not ridden with; else nothing.
 
@@ -314,7 +326,7 @@ archetype, so the owner can edit titles without touching components.
 | 1 | `fresh_legs` | Fresh Legs | No SF2G ride before the window |
 | 2 | `connector` | The Connector | Top 3 by distinct partners and 5+ partners |
 | 3 | `route_hero` | {Route} Hero | Top quarter by median speed on the main route among riders with 5+ rides there; needs 4+ such riders |
-| 4 | `route_royalty` | {Route} Royalty | Top 3 by ride count on the main route, 10+ rides |
+| 4 | `route_royalty` | {Route} Royalty | Top 5 by ride count on the main route, 10+ rides |
 | 5 | `hmb_lunatic` | Half Moon Lunatic | `hmbw` is the main route, or 25%+ of rides are `hmbw` (min 3) |
 | 6 | `route_roulette` | Route Roulette | 4+ distinct routes |
 | 7 | `welcoming_committee` | The Welcoming Committee | 3+ shared rides with first-year riders and top 3 by that count |
