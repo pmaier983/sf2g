@@ -421,8 +421,10 @@ $$;
 REVOKE EXECUTE ON FUNCTION sf2g_recompute_group_rides_for(date[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION sf2g_recompute_group_rides_for(date[]) TO service_role;
 
--- Full rebuild of every group ride (manual / DevTools). Returns the number
--- of group rides.
+-- Full rebuild of every group ride (manual / DevTools, and the old Worker's
+-- recompute_groups job). Returns the number of group rides. Dates still
+-- waiting for process_ride_pairs are left alone: their pairs aren't built
+-- yet, and rebuilding them now would delete their groups until then.
 CREATE OR REPLACE FUNCTION recompute_group_rides()
 RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER
@@ -432,9 +434,12 @@ DECLARE
   n integer;
 BEGIN
   PERFORM sf2g_recompute_group_rides_for(ARRAY(
-    SELECT ride_date FROM ride_pairs
-    UNION
-    SELECT ride_date FROM group_rides
+    SELECT d FROM (
+      SELECT ride_date AS d FROM ride_pairs
+      UNION
+      SELECT ride_date FROM group_rides
+    ) x
+    WHERE NOT EXISTS (SELECT 1 FROM ride_pair_dirty_dates q WHERE q.ride_date = x.d)
   ));
   SELECT count(*) INTO n FROM group_rides;
   RETURN n;
@@ -714,3 +719,7 @@ SELECT ride_date FROM group_rides
 ON CONFLICT (ride_date) DO NOTHING;
 
 SELECT enqueue_sync_job('refresh_views');
+
+-- New RPCs and the group_ride_members.ride_id column are called through
+-- PostgREST.
+NOTIFY pgrst, 'reload schema';

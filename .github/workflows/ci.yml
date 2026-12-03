@@ -48,10 +48,10 @@ jobs:
       - name: Regenerated goldens (temporary)
         if: failure()
         run: |
-          SF2G_UPDATE_GOLDENS=1 pnpm vitest run --project db app/server/__test__/characterization || true
+          SF2G_UPDATE_GOLDENS=1 SF2G_WRITE_UI_FIXTURES=1 pnpm vitest run --project db app/server/__test__/characterization app/server/__test__/db/ui-fixtures || true
           git diff --stat
           echo "GOLDENS-BEGIN"
-          tar czf - app/server/__test__/characterization/__goldens__ | base64 -w0
+          tar czf - app/server/__test__/characterization/__goldens__ app/test/ui-fixtures.json | base64 -w0
           echo
           echo "GOLDENS-END"
 
