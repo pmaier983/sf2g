@@ -18,7 +18,7 @@ import {
   publishWrappedImpl,
   runWrappedTick,
   type WrappedDeps,
-} from "../../wrapped";
+} from "../../wrapped-impl";
 
 const YEAR = 2026;
 const anon = createClient(LOCAL_SUPABASE.url, LOCAL_SUPABASE.anonKey);

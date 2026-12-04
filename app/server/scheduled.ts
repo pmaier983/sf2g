@@ -20,7 +20,7 @@ import {
   type DrainResult,
 } from "./sync-drain";
 import { reportError } from "./report-error";
-import { runWrappedTick } from "./wrapped";
+import { runWrappedTick } from "./wrapped-impl";
 
 /** At most this many job failures are recorded per tick (one insert each). */
 export const JOB_ERRORS_REPORTED_PER_TICK = 2;

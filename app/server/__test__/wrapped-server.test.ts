@@ -11,7 +11,7 @@ import {
   runWrappedTick,
   validateGenerate,
   type WrappedDeps,
-} from "../wrapped";
+} from "../wrapped-impl";
 
 function fakeDeps(userId: string | null) {
   const rpc = vi.fn(async (_fn: string, _args: Record<string, unknown>) => ({

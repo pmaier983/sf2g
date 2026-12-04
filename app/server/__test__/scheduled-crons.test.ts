@@ -13,7 +13,7 @@ const reportError = vi.fn();
 
 vi.mock("../scheduled", () => ({ runScheduledTick }));
 vi.mock("../report", () => ({ runReportTick }));
-vi.mock("../wrapped", () => ({ runWrappedTick }));
+vi.mock("../wrapped-impl", () => ({ runWrappedTick }));
 vi.mock("../report-error", () => ({ reportError }));
 vi.mock("../posthog-proxy", () => ({ handlePostHogProxy: vi.fn() }));
 vi.mock("@tanstack/react-start/server", () => ({

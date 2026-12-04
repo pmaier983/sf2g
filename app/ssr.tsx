@@ -37,7 +37,7 @@ export async function runScheduled(cron: string): Promise<void> {
     if (cron === WRAPPED_CRON) {
       // 1 December: create the year (cutoff 30 November) and run the first
       // batch; the 5-minute tick finishes and publishes.
-      const { runWrappedTick } = await import("./server/wrapped");
+      const { runWrappedTick } = await import("./server/wrapped-impl");
       await runWrappedTick({ create: true });
     } else if (reportKind) {
       const { runReportTick } = await import("./server/report");
