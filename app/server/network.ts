@@ -1,10 +1,11 @@
 /**
  * Server function for the rider network feature.
  *
- * Nodes and edges come from get_rider_network (SQL, migration 040): co-ride
- * pairs (same date + route + overlapping time) whose GPS tracks overlap at
- * least 30%, aggregated per rider pair. Only the summary stats are computed
- * here.
+ * Nodes and edges come from get_rider_network (SQL, migration 051): pairs of
+ * rides ridden together (same date, route and direction, starts at most 30
+ * minutes apart, at least half of the shorter ride on the other's track),
+ * aggregated per rider pair; an edge needs 3 such rides. Only the summary
+ * stats are computed here.
  */
 import { createServerFn } from "@tanstack/react-start";
 import { createAnonClient } from "../lib/supabase";
@@ -64,9 +65,9 @@ export interface NetworkData {
 export async function fetchRiderNetworkImpl(): Promise<NetworkData> {
   const supabase = createAnonClient();
 
-  // Nodes and edges are aggregated in SQL (get_rider_network, migration 040);
-  // polyline overlap is computed once per co-ride pair when the co-occurrence
-  // view refreshes, not on every page view.
+  // Nodes and edges are aggregated in SQL (get_rider_network); pairs are
+  // scored once, when their date is rebuilt by the refresh_views queue step,
+  // not on every page view.
   const { data, error } = await supabase.rpc("get_rider_network");
   if (error) {
     throw new Error(`Failed to fetch rider network: ${error.message}`);
