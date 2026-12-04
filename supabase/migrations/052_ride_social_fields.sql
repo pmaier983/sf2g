@@ -1,8 +1,9 @@
 -- ============================================================
--- Migration 051: social and achievement counts on rides
+-- Migration 052: social and achievement counts on rides
 -- (first building block of the yearly "SF2G Wrapped")
 -- ============================================================
--- Deploy order: apply BEFORE deploying the Worker that writes these columns
+-- Deploy order: apply after 051 (shared rides) and BEFORE deploying the Worker
+-- that writes these columns
 -- (sync upserts fail on unknown columns). The old Worker ignores them.
 --
 -- All of these come on Strava's activity summary (GET /athlete/activities),

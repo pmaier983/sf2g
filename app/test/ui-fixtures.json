@@ -1112,7 +1112,14 @@
           "has_heartrate": true,
           "commute_direction": "sf2g",
           "is_ppr_dawn": true,
-          "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+          "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+          "kudos_count": 7,
+          "comment_count": 3,
+          "photo_count": 0,
+          "athlete_count": 2,
+          "pr_count": 0,
+          "achievement_count": 5,
+          "device_watts": true
         },
         "streams": null
       },
@@ -1171,7 +1178,14 @@
           "has_heartrate": true,
           "commute_direction": "sf2g",
           "is_ppr_dawn": true,
-          "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+          "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+          "kudos_count": 14,
+          "comment_count": 1,
+          "photo_count": 0,
+          "athlete_count": 3,
+          "pr_count": 0,
+          "achievement_count": 3,
+          "device_watts": false
         },
         "streams": null
       },
@@ -1230,7 +1244,14 @@
           "has_heartrate": false,
           "commute_direction": "sf2g",
           "is_ppr_dawn": true,
-          "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+          "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+          "kudos_count": 21,
+          "comment_count": 4,
+          "photo_count": 0,
+          "athlete_count": 1,
+          "pr_count": 0,
+          "achievement_count": 1,
+          "device_watts": null
         },
         "streams": null
       }
@@ -1308,7 +1329,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": true,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 7,
+      "comment_count": 3,
+      "photo_count": 0,
+      "athlete_count": 2,
+      "pr_count": 0,
+      "achievement_count": 5,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000031",
@@ -1361,7 +1389,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": false,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 10,
+      "comment_count": 3,
+      "photo_count": 0,
+      "athlete_count": 2,
+      "pr_count": 0,
+      "achievement_count": 1,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000006",
@@ -1414,7 +1449,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": true,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 19,
+      "comment_count": 3,
+      "photo_count": 2,
+      "athlete_count": 1,
+      "pr_count": 0,
+      "achievement_count": 2,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000077",
@@ -1467,7 +1509,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": false,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": null,
+      "comment_count": null,
+      "photo_count": null,
+      "athlete_count": null,
+      "pr_count": null,
+      "achievement_count": null,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000079",
@@ -1520,7 +1569,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": false,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 1,
+      "comment_count": 2,
+      "photo_count": 0,
+      "athlete_count": 2,
+      "pr_count": 0,
+      "achievement_count": 3,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000074",
@@ -1573,7 +1629,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": false,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 12,
+      "comment_count": 2,
+      "photo_count": 0,
+      "athlete_count": 3,
+      "pr_count": 0,
+      "achievement_count": 6,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000073",
@@ -1626,7 +1689,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": false,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 5,
+      "comment_count": 4,
+      "photo_count": 0,
+      "athlete_count": 2,
+      "pr_count": 0,
+      "achievement_count": 1,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000038",
@@ -1679,7 +1749,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": true,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 13,
+      "comment_count": 4,
+      "photo_count": 0,
+      "athlete_count": 3,
+      "pr_count": 0,
+      "achievement_count": 1,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000022",
@@ -1732,7 +1809,14 @@
       "has_heartrate": true,
       "commute_direction": "g2sf",
       "is_ppr_dawn": false,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": null,
+      "comment_count": null,
+      "photo_count": null,
+      "athlete_count": null,
+      "pr_count": null,
+      "achievement_count": null,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000048",
@@ -1785,7 +1869,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": true,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 14,
+      "comment_count": 4,
+      "photo_count": 2,
+      "athlete_count": 1,
+      "pr_count": 0,
+      "achievement_count": 2,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000047",
@@ -1838,7 +1929,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": true,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 7,
+      "comment_count": 1,
+      "photo_count": 0,
+      "athlete_count": 3,
+      "pr_count": 0,
+      "achievement_count": 4,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000070",
@@ -1891,7 +1989,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": true,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 7,
+      "comment_count": 0,
+      "photo_count": 0,
+      "athlete_count": 2,
+      "pr_count": 0,
+      "achievement_count": 0,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000043",
@@ -1944,7 +2049,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": false,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 2,
+      "comment_count": 4,
+      "photo_count": 0,
+      "athlete_count": 2,
+      "pr_count": 0,
+      "achievement_count": 5,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000032",
@@ -1997,7 +2109,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": false,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": 17,
+      "comment_count": 1,
+      "photo_count": 0,
+      "athlete_count": 3,
+      "pr_count": 0,
+      "achievement_count": 6,
+      "device_watts": true
     },
     {
       "id": "10000000-0000-4000-8000-000000000011",
@@ -2050,7 +2169,14 @@
       "has_heartrate": true,
       "commute_direction": "sf2g",
       "is_ppr_dawn": true,
-      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00"
+      "segment_efforts_fetched_at": "2026-10-16T12:00:00+00:00",
+      "kudos_count": null,
+      "comment_count": null,
+      "photo_count": null,
+      "athlete_count": null,
+      "pr_count": null,
+      "achievement_count": null,
+      "device_watts": true
     }
   ],
   "profileRides": [
