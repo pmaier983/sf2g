@@ -5,6 +5,7 @@ Worker (Free plan) and one Supabase project (`dgoqjrfjrzewplwayhhz`, Free
 plan). Everything here is done by Phillip; agents never write to production.
 
 - [observability.md](observability.md) — where errors go, the weekly and monthly report emails
+- [wrapped.md](wrapped.md) — SF2G Wrapped: backfill, generate, audit, publish
 - [sync.md](sync.md) — how rides arrive, the Strava webhook subscription,
   inspecting and retrying sync jobs
 - [Deploying](#deploying)
