@@ -455,6 +455,40 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"wrapped": {
+                  Row: {
+                    "cutoff": string,"data": Json | null,"dismissed_at": string | null,"error": string | null,"generated_at": string,"generation": number,"user_id": string,"year": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cutoff": string,"data"?: Json | null,"dismissed_at"?: string | null,"error"?: string | null,"generated_at"?: string,"generation": number,"user_id": string,"year": number
+                  }
+                  Update: {
+                    "cutoff"?: string,"data"?: Json | null,"dismissed_at"?: string | null,"error"?: string | null,"generated_at"?: string,"generation"?: number,"user_id"?: string,"year"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wrapped_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"wrapped_years": {
+                  Row: {
+                    "cutoff": string,"generation": number,"hold": boolean,"published_at": string | null,"year": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cutoff": string,"generation"?: number,"hold"?: boolean,"published_at"?: string | null,"year": number
+                  }
+                  Update: {
+                    "cutoff"?: string,"generation"?: number,"hold"?: boolean,"published_at"?: string | null,"year"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -576,6 +610,12 @@ isOneToOne: false
                            },
 "batch_update_segment_corridors":
 { Args: { "p_rows": Json }; Returns: number
+                           },
+"compute_wrapped":
+{ Args: { "p_cutoff"?: string; "p_user": string; "p_year": number }; Returns: Json
+                           },
+"generate_wrapped":
+{ Args: { "p_limit"?: number; "p_year": number }; Returns: number
                            },
 "claim_sync_jobs":
 { Args: { "n": number }; Returns: {

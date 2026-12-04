@@ -120,7 +120,8 @@ CREATE TABLE wrapped (
   user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   year         int  NOT NULL,
   cutoff       date NOT NULL,
-  data         jsonb NOT NULL,
+  data         jsonb,                  -- NULL only when generation failed for this rider
+  error        text,                   -- the failure message, shown in the audit
   generated_at timestamptz NOT NULL DEFAULT now(),
   generation   int  NOT NULL,          -- wrapped_years.generation it was computed for
   dismissed_at timestamptz,
@@ -137,7 +138,7 @@ ALTER TABLE wrapped ENABLE ROW LEVEL SECURITY;        -- no policies: service ro
 ALTER TABLE wrapped_years ENABLE ROW LEVEL SECURITY;  -- no policies: service role only
 ```
 
-- A rider's row is **stale** when it is missing or its `generation` is lower than the year's. `generate_wrapped` computes stale rows only.
+- A rider's row is **stale** when it is missing or its `generation` is lower than the year's. `generate_wrapped` computes stale rows only. A rider whose computation fails gets `error` set and the current `generation` (keeping any earlier `data`), so one rider never blocks publishing; the audit lists them.
 - Recomputing overwrites `data`, `cutoff`, `generated_at`, `generation` and **keeps** `dismissed_at`.
 - To regenerate after a data fix or a formula change: bump `wrapped_years.generation` (admin action), then run generation again. Riders keep seeing their previous snapshot until theirs is recomputed.
 - Riders see a year only when `published_at IS NOT NULL`. Admin audit ignores `published_at`.
@@ -449,9 +450,9 @@ Acceptance: unit test for the mapper; all suites green; no extra Strava or Supab
 
 ### Phase 2 — the numbers (SQL) and storage
 1. Extend fixtures so at least: one rider has rides in both years, one is first-year, one has real watts + heart rate in both years, three riders share rides (one pair with 2+ shared rides at clearly different speeds), one rider has a weird route and an epic ride, and one has Mussel Rock efforts in both years, and one has 10+ main-route rides that get steadily faster through the year (for `fitness`).
-2. Migration `052_wrapped.sql`:
+2. Migration `053_wrapped.sql` (built):
    - tables `wrapped` and `wrapped_years` (4.1);
-   - `compute_wrapped(p_user uuid, p_year int, p_cutoff date) RETURNS jsonb` — one rider's `WrappedData`;
+   - `compute_wrapped(p_user uuid, p_year int, p_cutoff date DEFAULT NULL) RETURNS jsonb` — one rider's `WrappedData`; the cutoff defaults to `wrapped_years.cutoff`, else 30 November;
    - `generate_wrapped(p_year int, p_limit int DEFAULT 10) RETURNS int` — reads cutoff and generation from `wrapped_years`, computes up to `p_limit` stale riders (4.1), upserts them keeping `dismissed_at`, returns how many stale riders remain;
    - both `SECURITY DEFINER`, `SET search_path = public`, execute revoked from `PUBLIC, anon, authenticated`, granted to `service_role`.
    - Rankings and community numbers are the same for every rider: compute them set-based once per call (CTEs or a helper function), not once per rider per category.
