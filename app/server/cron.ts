@@ -17,7 +17,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createServiceClient } from "../lib/supabase";
 import { assertAdmin } from "../lib/admin";
 import { computeAndStoreGroupRides } from "./group-rides";
-import type { DrainResult } from "./sync-drain";
+import { processRidePairsStep, type DrainResult } from "./sync-drain";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -46,14 +46,31 @@ type ServiceClient = ReturnType<typeof createServiceClient>;
 // ---------------------------------------------------------------------------
 
 /**
- * Every materialized view the app reads, refreshed once per sync pass.
- * Leaderboards, rides and profiles are computed from `rides` directly
- * (migrations 037–040); only the co-occurrence MV behind group rides and
- * the rider network remains (042 dropped the rest).
+ * Derived-data refreshes run by /api/cron?task=maintenance and after an
+ * interactive sync. Leaderboards, rides and profiles are computed from
+ * `rides` directly (037–040). `refresh_ride_co_occurrences` now runs one
+ * bounded shared-rides step (migration 051); the queue's refresh_views job
+ * repeats that step until no dirty date is left.
  */
 export const MATERIALIZED_VIEW_REFRESHES = [
   "refresh_ride_co_occurrences",
 ] as const;
+
+/**
+ * Run shared-ride steps until no dirty date remains (tests, local setup and
+ * scripts — never a request handler: it is proportional to the backlog).
+ * Returns the number of steps.
+ */
+export async function drainRidePairs(
+  supabase: ServiceClient,
+  maxSteps = 1_000,
+): Promise<number> {
+  for (let step = 1; step <= maxSteps; step++) {
+    const { remaining_dates } = await processRidePairsStep(supabase);
+    if (remaining_dates === 0) return step;
+  }
+  throw new Error(`drainRidePairs: dates still dirty after ${maxSteps} steps`);
+}
 
 export async function runMaintenance(
   supabase: ServiceClient = createServiceClient(),

@@ -1338,31 +1338,6 @@
         "totalElevationMeters": 1739.199951172
       },
       {
-        "avgHeartrate": null,
-        "avgSpeedMps": 6.638000011,
-        "avgWatts": null,
-        "date": "2024-06-20",
-        "id": "8b54f429b22ac8e4",
-        "maxSpeedMps": 15.008999825,
-        "maxWatts": null,
-        "riderCount": 2,
-        "riders": [
-          {
-            "avatarUrl": "<string len=390 sha1=4d5c423eca>",
-            "displayName": "Cam Mixed",
-            "userId": "00000000-0000-4000-8000-000000000003"
-          },
-          {
-            "avatarUrl": "<string len=390 sha1=890f077a31>",
-            "displayName": "Fay Hidden",
-            "userId": "00000000-0000-4000-8000-000000000006"
-          }
-        ],
-        "routeCategory": "bayway",
-        "totalDistanceMeters": 101321.203125,
-        "totalElevationMeters": 354.299987793
-      },
-      {
         "avgHeartrate": 145,
         "avgSpeedMps": 6.256000042,
         "avgWatts": 172,
@@ -1440,7 +1415,7 @@
     ],
     "page": 1,
     "pageSize": 25,
-    "totalCount": 10
+    "totalCount": 9
   },
   "fetchGroupRides > skyline only": {
     "groupRides": [
@@ -1712,31 +1687,6 @@
         "totalElevationMeters": 1739.199951172
       },
       {
-        "avgHeartrate": null,
-        "avgSpeedMps": 6.638000011,
-        "avgWatts": null,
-        "date": "2024-06-20",
-        "id": "8b54f429b22ac8e4",
-        "maxSpeedMps": 15.008999825,
-        "maxWatts": null,
-        "riderCount": 2,
-        "riders": [
-          {
-            "avatarUrl": "<string len=390 sha1=4d5c423eca>",
-            "displayName": "Cam Mixed",
-            "userId": "00000000-0000-4000-8000-000000000003"
-          },
-          {
-            "avatarUrl": "<string len=390 sha1=890f077a31>",
-            "displayName": "Fay Hidden",
-            "userId": "00000000-0000-4000-8000-000000000006"
-          }
-        ],
-        "routeCategory": "bayway",
-        "totalDistanceMeters": 101321.203125,
-        "totalElevationMeters": 354.299987793
-      },
-      {
         "avgHeartrate": 145,
         "avgSpeedMps": 6.256000042,
         "avgWatts": 172,
@@ -1814,7 +1764,7 @@
     ],
     "page": 1,
     "pageSize": 25,
-    "totalCount": 10
+    "totalCount": 9
   },
   "fetchGroupRides > weekends included": {
     "groupRides": [
@@ -1974,31 +1924,6 @@
         "totalElevationMeters": 1739.199951172
       },
       {
-        "avgHeartrate": null,
-        "avgSpeedMps": 6.638000011,
-        "avgWatts": null,
-        "date": "2024-06-20",
-        "id": "8b54f429b22ac8e4",
-        "maxSpeedMps": 15.008999825,
-        "maxWatts": null,
-        "riderCount": 2,
-        "riders": [
-          {
-            "avatarUrl": "<string len=390 sha1=4d5c423eca>",
-            "displayName": "Cam Mixed",
-            "userId": "00000000-0000-4000-8000-000000000003"
-          },
-          {
-            "avatarUrl": "<string len=390 sha1=890f077a31>",
-            "displayName": "Fay Hidden",
-            "userId": "00000000-0000-4000-8000-000000000006"
-          }
-        ],
-        "routeCategory": "bayway",
-        "totalDistanceMeters": 101321.203125,
-        "totalElevationMeters": 354.299987793
-      },
-      {
         "avgHeartrate": 145,
         "avgSpeedMps": 6.256000042,
         "avgWatts": 172,
@@ -2076,7 +2001,7 @@
     ],
     "page": 1,
     "pageSize": 25,
-    "totalCount": 10
+    "totalCount": 9
   },
   "fetchRiderNetwork > default": {
     "edges": [],

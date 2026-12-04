@@ -97,12 +97,8 @@ export default async function setup(): Promise<void> {
   process.env.SUPABASE_SERVICE_ROLE_KEY = LOCAL_SUPABASE.serviceRoleKey;
 
   const db = createClient(LOCAL_SUPABASE.url, LOCAL_SUPABASE.serviceRoleKey);
-  const { MATERIALIZED_VIEW_REFRESHES } = await import("../server/cron");
-  for (const fn of MATERIALIZED_VIEW_REFRESHES) {
-    const { error } = await db.rpc(fn as never);
-    if (error) throw new Error(`${fn}: ${error.message}`);
-  }
-
-  const { computeAndStoreGroupRides } = await import("../server/group-rides");
-  await computeAndStoreGroupRides();
+  // Shared rides and group rides for every dirty date (all of them after a
+  // reset: the fixture inserts mark their dates).
+  const { drainRidePairs } = await import("../server/cron");
+  await drainRidePairs(db as never);
 }

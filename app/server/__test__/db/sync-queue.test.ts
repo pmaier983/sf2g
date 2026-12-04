@@ -24,7 +24,7 @@ import {
   runJob,
 } from "../../sync-drain";
 import { fetchLeaderboardImpl } from "../../leaderboard";
-import { MATERIALIZED_VIEW_REFRESHES } from "../../cron";
+import { drainRidePairs } from "../../cron";
 
 const db = createClient(LOCAL_SUPABASE.url, LOCAL_SUPABASE.serviceRoleKey);
 /**
@@ -129,8 +129,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.from("users").delete().eq("id", TEST_USER);
   // Rebuild derived data without the test rider's rides.
-  for (const fn of MATERIALIZED_VIEW_REFRESHES) await db.rpc(fn as never);
-  await db.rpc("recompute_group_rides");
+  await drainRidePairs(db as never);
 });
 
 beforeEach(cleanup);
@@ -237,14 +236,15 @@ describe("drain: webhook ride reaches the leaderboard", () => {
         .single();
       expect(ride?.route_category).toBe("bayway");
 
-      // The drain queued refresh_views (and that queues recompute_groups)
+      // The drain queued refresh_views; it rebuilds pairs and group rides
+      // for the changed dates itself, so nothing else is queued after it.
       expect(
         (await jobs()).filter((j) => j.status === "queued").map((j) => j.kind),
       ).toEqual(["refresh_views"]);
       await drainSyncJobs(defaultDrainDeps(() => count++));
       expect(
         (await jobs()).filter((j) => j.status === "queued").map((j) => j.kind),
-      ).toEqual(["recompute_groups"]);
+      ).toEqual([]);
 
       const after = (
         await fetchLeaderboardImpl({ excludeWeekends: false })
@@ -415,11 +415,17 @@ describe("drain: failures, budgets and re-auth", () => {
 
 describe("maintenance jobs", () => {
   it("refresh_views and recompute_groups run as single calls", async () => {
-    const r1 = await runJob(
+    // Each refresh_views run is one bounded step: it re-queues while dirty
+    // dates remain (earlier test files leave some), then finishes.
+    let r1 = await runJob(
       { id: 0, kind: "refresh_views" } as never,
       db as never,
     );
+    for (let i = 0; r1.status === "requeue" && i < 100; i++) {
+      r1 = await runJob({ id: 0, kind: "refresh_views" } as never, db as never);
+    }
     expect(r1.status).toBe("done");
+    expect(r1.detail).toMatch(/0 dates left/);
     const r2 = await runJob(
       { id: 0, kind: "recompute_groups" } as never,
       db as never,

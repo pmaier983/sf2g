@@ -20,7 +20,6 @@ import type {
   RouteCategory,
   UserUpdate,
 } from "../lib/database.types";
-import { computeAndStoreGroupRides } from "./group-rides";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -502,13 +501,13 @@ export async function performSync(
   }
 
   // Refresh ride co-occurrences after an interactive sync so new riders
-  // appear in group rides immediately. Cron skips this per user (it costs
-  // 10+ subrequests) and does it once in its maintenance step instead.
+  // appear in group rides immediately. Cron skips this per user and runs it
+  // through the queue's refresh_views job instead. One bounded step
+  // (migration 051): it rebuilds shared rides and group rides for the newest
+  // changed dates; the queue finishes any rest.
   if (!options?.skipGroupRides) {
     try {
       await supabase.rpc("refresh_ride_co_occurrences" as never);
-      // Pre-compute group rides from the refreshed MV
-      await computeAndStoreGroupRides();
     } catch (err) {
       // Non-critical — co-occurrences / group rides will be refreshed in cron
       console.warn(

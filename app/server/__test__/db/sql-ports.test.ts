@@ -172,15 +172,17 @@ describe("sf2g_polyline_overlap = computePolylineOverlap()", () => {
       const b = rides[next() % rides.length].summary_polyline!;
       pairs.push([a, b]);
     }
+    // Co-ride pairs: candidates stored by process_ride_pairs (migration 051;
+    // the ride_co_occurrences MV is no longer refreshed).
+    const polylineOf = new Map(rides.map((r) => [r.id, r.summary_polyline!]));
     const { data: co } = await db
-      .from("ride_co_occurrences" as never)
-      .select("polyline1, polyline2");
-    for (const c of (co ?? []) as Array<{
-      polyline1: string;
-      polyline2: string;
-    }>) {
-      pairs.push([c.polyline1, c.polyline2]);
+      .from("ride_pairs")
+      .select("ride1_id, ride2_id");
+    for (const c of co ?? []) {
+      const [a, b] = [polylineOf.get(c.ride1_id), polylineOf.get(c.ride2_id)];
+      if (a && b) pairs.push([a, b]);
     }
+    expect(co?.length ?? 0).toBeGreaterThan(10);
 
     let partial = 0;
     for (const [a, b] of pairs) {

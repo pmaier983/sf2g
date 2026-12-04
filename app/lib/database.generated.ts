@@ -39,14 +39,14 @@ export type Database = {
                   ]
                 },"group_ride_members": {
                   Row: {
-                    "avatar_url": string | null,"display_name": string | null,"group_ride_id": string,"user_id": string
+                    "avatar_url": string | null,"display_name": string | null,"group_ride_id": string,"ride_id": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"display_name"?: string | null,"group_ride_id": string,"user_id": string
+                    "avatar_url"?: string | null,"display_name"?: string | null,"group_ride_id": string,"ride_id"?: string | null,"user_id": string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"display_name"?: string | null,"group_ride_id"?: string,"user_id"?: string
+                    "avatar_url"?: string | null,"display_name"?: string | null,"group_ride_id"?: string,"ride_id"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -208,6 +208,34 @@ isOneToOne: false
       referencedRelation: "users"
       referencedColumns: ["id"]
     }
+                  ]
+                },"ride_pair_dirty_dates": {
+                  Row: {
+                    "marked_at": string,"ride_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "marked_at"?: string,"ride_date": string
+                  }
+                  Update: {
+                    "marked_at"?: string,"ride_date"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"ride_pairs": {
+                  Row: {
+                    "computed_at": string,"ride_date": string,"ride1_id": string,"ride2_id": string,"rider1_id": string,"rider2_id": string,"rode_together": boolean,"route_category": string,"shared_share": number | null,"start_gap_seconds": number,"tracks_md5": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "computed_at"?: string,"ride_date": string,"ride1_id": string,"ride2_id": string,"rider1_id": string,"rider2_id": string,"rode_together": boolean,"route_category": string,"shared_share"?: number | null,"start_gap_seconds": number,"tracks_md5": string
+                  }
+                  Update: {
+                    "computed_at"?: string,"ride_date"?: string,"ride1_id"?: string,"ride2_id"?: string,"rider1_id"?: string,"rider2_id"?: string,"rode_together"?: boolean,"route_category"?: string,"shared_share"?: number | null,"start_gap_seconds"?: number,"tracks_md5"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"ride_pair_overlap": {
                   Row: {
@@ -498,7 +526,7 @@ isOneToOne: false
                   ]
                 },"visible_ride_pairs": {
                   Row: {
-                    "overlap": number | null,"ride_date": string | null,"ride1_id": string | null,"ride2_id": string | null,"rider1_id": string | null,"rider2_id": string | null,"route_category": string | null
+                    "overlap": number | null,"ride_date": string | null,"ride1_id": string | null,"ride2_id": string | null,"rider1_id": string | null,"rider2_id": string | null,"route_category": string | null,"start_gap_seconds": number | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -625,6 +653,9 @@ isOneToOne: false
 "get_rider_growth":
 { Args: { "granularity": string,"q": Json,"rider_ids": (string)[] }; Returns: Json
                            },
+"get_group_ride_rides":
+{ Args: { "p_date": string,"p_id": string,"p_rider_ids": string[],"p_route": string }; Returns: Json
+                           },
 "get_rider_network":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -647,11 +678,20 @@ isOneToOne: false
 "reapply_ride_overrides":
 { Args: { "p_user_id": string }; Returns: number
                            },
+"process_ride_pairs":
+{ Args: { "p_max_dates"?: number,"p_max_pairs"?: number }; Returns: Json
+                           },
 "recompute_group_rides":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "refresh_ride_co_occurrences":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"sf2g_recompute_group_rides_for":
+{ Args: { "p_dates": string[] }; Returns: number
+                           },
+"sf2g_shared_route_share":
+{ Args: { "polyline1": string,"polyline2": string }; Returns: number
                            },
 "segment_ingest_stats":
 { Args: Record<PropertyKey, never>; Returns: Json

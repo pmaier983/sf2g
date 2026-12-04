@@ -17,7 +17,6 @@ import {
 } from "./sync";
 import { cleanupDeauthorizedUser } from "./auth";
 import { segmentEffortsStep, segmentXomsStep } from "./segments-ingest";
-import { MATERIALIZED_VIEW_REFRESHES } from "./cron";
 import type { Database } from "../lib/database.types";
 
 type Job = Database["public"]["Tables"]["sync_jobs"]["Row"];
@@ -34,6 +33,11 @@ export const DRAIN_BUDGET = {
   PER_PAGE: 100,
   /** Give up on a job after this many attempts. */
   MAX_ATTEMPTS: 5,
+  /**
+   * Candidate ride pairs per refresh_views step (process_ride_pairs, migration
+   * 051). Each step must stay far below the API's 8 s statement timeout.
+   */
+  PAIRS_PER_STEP: 200,
   /** Wall-clock cap per invocation. */
   MAX_MS: 25_000,
 } as const;
@@ -99,6 +103,24 @@ export function isReauthError(message: string): boolean {
 /** Minutes to wait before retry n (1, 2, 4, 8, 16). */
 export function backoffMinutes(attempts: number): number {
   return 2 ** Math.max(0, attempts - 1);
+}
+
+export interface RidePairsStep {
+  dates: number;
+  pairs_scored: number;
+  remaining_dates: number;
+}
+
+/** One bounded shared-rides step (SQL: process_ride_pairs, migration 051). */
+export async function processRidePairsStep(
+  supabase: ServiceClient,
+  maxPairs: number = DRAIN_BUDGET.PAIRS_PER_STEP,
+): Promise<RidePairsStep> {
+  const { data, error } = await supabase.rpc("process_ride_pairs", {
+    p_max_pairs: maxPairs,
+  });
+  if (error) throw new Error(`process_ride_pairs: ${error.message}`);
+  return data as unknown as RidePairsStep;
 }
 
 /** Execute one step of a job. */
@@ -167,11 +189,15 @@ export async function runJob(
       };
     }
     case "refresh_views": {
-      for (const fn of MATERIALIZED_VIEW_REFRESHES) {
-        const { error } = await supabase.rpc(fn as never);
-        if (error) throw new Error(`${fn}: ${error.message}`);
-      }
-      return { status: "done", detail: "views refreshed", ridesChanged: false };
+      // One bounded step: rebuild shared-ride pairs and group rides for the
+      // newest dirty dates, then re-queue while dates remain. (Until 051 this
+      // refreshed everything in one statement and hit the statement timeout
+      // on every run.)
+      const step = await processRidePairsStep(supabase);
+      const detail = `${step.dates} dates, ${step.pairs_scored} pairs scored, ${step.remaining_dates} dates left`;
+      return step.remaining_dates > 0
+        ? { status: "requeue", detail, ridesChanged: false }
+        : { status: "done", detail, ridesChanged: false };
     }
     case "recompute_groups": {
       const { data, error } = await supabase.rpc("recompute_group_rides");
@@ -379,12 +405,12 @@ export async function drainSyncJobs(deps: DrainDeps): Promise<DrainResult> {
       .eq("id", job.id);
   }
 
-  // New rides → refresh views (and then group rides) once, in a later tick.
+  // New rides → rebuild shared rides once, in a later tick. The refresh_views
+  // step rebuilds the group rides of the dates it processes, so no separate
+  // recompute_groups follows it (that used to run after every tick, even
+  // when the refresh had failed, and rebuilt groups from stale pairs).
   if (ridesChanged) {
     await supabase.rpc("enqueue_sync_job", { p_kind: "refresh_views" });
-  }
-  if (jobs.some((j) => j.kind === "refresh_views") && result.done > 0) {
-    await supabase.rpc("enqueue_sync_job", { p_kind: "recompute_groups" });
   }
 
   return result;

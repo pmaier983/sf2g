@@ -85,8 +85,11 @@ describe("Server function: fetchGroupRides", () => {
     expect(serverSource).toContain("dayOfWeek === 0 || dayOfWeek === 6");
   });
 
-  it("uses polyline overlap threshold of 0.3", () => {
-    expect(serverSource).toContain("MIN_POLYLINE_OVERLAP = 0.3");
+  it("leaves the rode-together rule to SQL (migration 051), not a TS threshold", () => {
+    // The old 0.3 polyline-overlap constant here was never applied; the
+    // rule lives in process_ride_pairs.
+    expect(serverSource).not.toContain("MIN_POLYLINE_OVERLAP");
+    expect(serverSource).toMatch(/rpc\(\s*"get_group_ride_rides"/);
   });
 
   it("uses page size of 25", () => {
