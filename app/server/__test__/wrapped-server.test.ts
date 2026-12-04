@@ -47,6 +47,17 @@ describe("rider functions", () => {
     ]);
   });
 
+  it("read an unpublished year only for preview, still the session rider", async () => {
+    const { deps, rpc } = fakeDeps("me");
+    await fetchMyWrappedImpl({ year: 2026, preview: true }, deps);
+    expect(rpc.mock.calls).toEqual([
+      [
+        "wrapped_for_rider",
+        { p_user: "me", p_year: 2026, p_include_unpublished: true },
+      ],
+    ]);
+  });
+
   it("make one request each", async () => {
     const { deps, rpc } = fakeDeps("me");
     rpc.mockResolvedValueOnce({

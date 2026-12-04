@@ -17,7 +17,7 @@ import {
   type WrappedFlag,
 } from "../lib/wrapped";
 import { archetypeTitle } from "../lib/wrapped-copy";
-import { WrappedDialog } from "../components/wrapped/WrappedModal";
+import { openWrapped, WrappedDialog } from "../components/wrapped/WrappedModal";
 import { WrappedDeck } from "../components/wrapped/WrappedDeck";
 
 export const Route = createFileRoute("/wrapped-audit")({
@@ -198,6 +198,14 @@ function WrappedAuditPage() {
           onClick={() => publish(!yearRow?.published_at)}
         >
           {yearRow?.published_at ? "Unpublish" : "Publish"}
+        </button>
+        <button
+          className="btn btn--ghost btn--sm"
+          disabled={!!busy || !yearRow}
+          title="Your own deck in the real rider modal, with photos and sharing. Records no dismissal."
+          onClick={() => openWrapped(year, { preview: true })}
+        >
+          Preview as me
         </button>
       </section>
       <p>
