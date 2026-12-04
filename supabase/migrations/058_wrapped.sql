@@ -1,0 +1,1378 @@
+-- ============================================================
+-- Migration 058: SF2G Wrapped — yearly per-rider snapshots
+-- ============================================================
+-- DEPLOY ORDER
+--   1. Apply after 057 (ride social fields).
+--   2. Apply this migration BEFORE deploying the Worker that calls
+--      generate_wrapped / reads the wrapped table.
+-- Nothing is visible to riders until an admin publishes a year
+-- (wrapped_years.published_at). Rollback: DROP the two tables and the four
+-- functions below; nothing else depends on them.
+--
+-- WHAT (docs/wrapped/PLAN.md, sections 3–6)
+--  * wrapped: one JSON document per rider and year (WrappedData in
+--    app/lib/wrapped.ts). Readable only by the service role.
+--  * wrapped_years: cutoff, generation, published_at, hold per year.
+--  * wrapped_prepare(year, cutoff): builds ON COMMIT DROP temp tables with
+--    every eligible SF2G ride of rankable riders in the current and previous
+--    windows, the shared-ride pairs, rankings and community numbers — once
+--    per call, set-based.
+--  * wrapped_build(user, year, cutoff): one rider's document from those
+--    temp tables.
+--  * compute_wrapped(user, year[, cutoff]): prepare + build, for tests and
+--    the admin audit.
+--  * generate_wrapped(year, limit): prepare once, then build and upsert up
+--    to `limit` stale riders. A rider whose build fails gets a row with
+--    data = NULL and the error, is recorded in app_errors (scope
+--    'wrapped'), and no longer counts as stale, so one rider's odd data
+--    never blocks everyone else. Returns how many stale riders remain.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS wrapped_years (
+  year         int PRIMARY KEY,
+  cutoff       date NOT NULL,
+  generation   int  NOT NULL DEFAULT 1,   -- bump to recompute everyone
+  published_at timestamptz,               -- NULL = riders cannot see it yet
+  hold         boolean NOT NULL DEFAULT false  -- true = the cron generates but does not publish
+);
+
+CREATE TABLE IF NOT EXISTS wrapped (
+  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  year         int  NOT NULL,
+  cutoff       date NOT NULL,
+  data         jsonb,                     -- NULL only when generation failed (see error)
+  error        text,
+  generated_at timestamptz NOT NULL DEFAULT now(),
+  generation   int  NOT NULL,
+  dismissed_at timestamptz,
+  PRIMARY KEY (user_id, year)
+);
+CREATE INDEX IF NOT EXISTS wrapped_year_idx ON wrapped (year);
+
+ALTER TABLE wrapped ENABLE ROW LEVEL SECURITY;        -- no policies: service role only
+ALTER TABLE wrapped_years ENABLE ROW LEVEL SECURITY;  -- no policies: service role only
+REVOKE ALL ON wrapped, wrapped_years FROM anon, authenticated;
+GRANT ALL ON wrapped, wrapped_years TO service_role;
+
+-- ------------------------------------------------------------
+-- Constants
+-- ------------------------------------------------------------
+-- Mussel Rock (Skyline climb). Segment 16921962 is the one riders know;
+-- do not use 3099879 (a longer variant with different times).
+CREATE OR REPLACE FUNCTION wrapped_mussel_rock_segment()
+RETURNS bigint LANGUAGE sql IMMUTABLE AS $$ SELECT 16921962::bigint $$;
+
+-- Tie-break order for a rider's main route.
+CREATE OR REPLACE FUNCTION wrapped_route_order()
+RETURNS text[] LANGUAGE sql IMMUTABLE AS
+$$ SELECT ARRAY['skyline','bayway','hmbw','royale','fleaway','mebw','febw'] $$;
+
+-- ------------------------------------------------------------
+-- wrapped_prepare: shared temp tables for one (year, cutoff)
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION wrapped_prepare(p_year int, p_cutoff date)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+SET client_min_messages = warning
+AS $$
+DECLARE
+  c_start date := make_date(p_year, 1, 1);
+  v_pstart date := make_date(p_year - 1, 1, 1);
+  v_pend date := (p_cutoff - interval '1 year')::date;
+  v_weeks int;
+BEGIN
+  IF p_cutoff < c_start OR p_cutoff > make_date(p_year, 12, 31) THEN
+    RAISE EXCEPTION 'wrapped cutoff % is not in year %', p_cutoff, p_year;
+  END IF;
+
+  DROP TABLE IF EXISTS w_r, w_all, w_p, w_main, w_first, w_streak, w_stat,
+    w_rank, w_route_rank, w_q, w_fh, w_office, w_m, w_delta, w_arch_base,
+    w_comm, w_meta;
+
+  CREATE TEMP TABLE w_meta ON COMMIT DROP AS
+  SELECT p_year AS year, p_cutoff AS cutoff, c_start, v_pstart AS pstart, v_pend AS pend;
+
+  -- Every eligible SF2G ride of a rankable rider in either window.
+  CREATE TEMP TABLE w_r ON COMMIT DROP AS
+  SELECT r.id, r.user_id, r.strava_activity_id, r.name, r.ride_date, r.start_date,
+         CASE WHEN r.ride_date >= c_start THEN 'cur' ELSE 'prev' END AS win,
+         r.route_category AS route,
+         coalesce(r.distance_meters, 0)::float8 AS dist,
+         coalesce(r.moving_time_seconds, 0) AS moving,
+         coalesce(r.elevation_gain_meters, 0)::float8 AS elev,
+         CASE WHEN r.moving_time_seconds >= 1200 AND r.distance_meters > 0
+              THEN r.distance_meters::float8 / r.moving_time_seconds END AS speed,
+         (extract(hour FROM r.start_date AT TIME ZONE 'America/Los_Angeles') * 60
+          + extract(minute FROM r.start_date AT TIME ZONE 'America/Los_Angeles'))::int AS start_min,
+         CASE WHEN r.device_watts THEN r.average_watts::float8 END AS real_watts,
+         r.average_watts::float8 AS watts,
+         r.device_watts,
+         r.average_heartrate::float8 AS hr,
+         r.kilojoules::float8 AS kj,
+         r.kudos_count, r.comment_count, r.photo_count, r.pr_count,
+         r.destination_company AS company,
+         coalesce(g.rider_count, 1) AS group_size,
+         g.id AS group_ride_id
+  FROM rides r
+  JOIN users u ON u.id = r.user_id AND u.deauthorized_at IS NULL
+  LEFT JOIN LATERAL (
+    SELECT gr.id, gr.rider_count
+    FROM group_ride_members gm JOIN group_rides gr ON gr.id = gm.group_ride_id
+    WHERE gm.ride_id = r.id
+    ORDER BY gr.rider_count DESC LIMIT 1
+  ) g ON true
+  WHERE r.route_category IS NOT NULL AND r.route_category <> 'other'
+    AND NOT coalesce(r.is_hidden, false) AND NOT coalesce(r.is_private, false)
+    AND (r.ride_date BETWEEN c_start AND p_cutoff OR r.ride_date BETWEEN v_pstart AND v_pend);
+  CREATE INDEX ON w_r (user_id, win);
+  CREATE INDEX ON w_r (id);
+
+  -- All of a rider's visible rides in the current window, any category.
+  CREATE TEMP TABLE w_all ON COMMIT DROP AS
+  SELECT r.user_id, count(*) AS rides, sum(coalesce(r.distance_meters, 0))::float8 AS dist
+  FROM rides r
+  WHERE r.ride_date BETWEEN c_start AND p_cutoff
+    AND NOT coalesce(r.is_hidden, false) AND NOT coalesce(r.is_private, false)
+  GROUP BY r.user_id;
+
+  -- Shared rides, one row per direction.
+  CREATE TEMP TABLE w_p ON COMMIT DROP AS
+  SELECT a.id AS ride_id, a.user_id, b.id AS partner_ride_id, b.user_id AS partner_id,
+         a.ride_date, a.route, a.win
+  FROM (
+    SELECT ride1_id AS x, ride2_id AS y FROM visible_ride_pairs
+      WHERE ride_date BETWEEN v_pstart AND p_cutoff
+    UNION ALL
+    SELECT ride2_id, ride1_id FROM visible_ride_pairs
+      WHERE ride_date BETWEEN v_pstart AND p_cutoff
+  ) vp
+  JOIN w_r a ON a.id = vp.x
+  JOIN w_r b ON b.id = vp.y
+  WHERE a.user_id <> b.user_id;
+  CREATE INDEX ON w_p (user_id, win);
+  CREATE INDEX ON w_p (ride_id);
+
+  -- Main route per rider (current window).
+  CREATE TEMP TABLE w_main ON COMMIT DROP AS
+  SELECT DISTINCT ON (user_id) user_id, route, n
+  FROM (SELECT user_id, route, count(*) AS n FROM w_r WHERE win = 'cur' GROUP BY 1, 2) s
+  ORDER BY user_id, n DESC, array_position(wrapped_route_order(), route);
+
+  -- First ever SF2G ride per rider and per (rider, route), all time.
+  CREATE TEMP TABLE w_first ON COMMIT DROP AS
+  SELECT r.user_id, r.route_category AS route, min(r.ride_date) AS first_date,
+         (array_agg(r.id ORDER BY r.ride_date, r.start_date))[1] AS first_ride_id
+  FROM rides r
+  WHERE r.route_category IS NOT NULL AND r.route_category <> 'other'
+    AND NOT coalesce(r.is_hidden, false) AND NOT coalesce(r.is_private, false)
+    AND r.ride_date <= p_cutoff
+  GROUP BY GROUPING SETS ((r.user_id), (r.user_id, r.route_category));
+
+  -- Longest run of consecutive ISO weeks with a ride, per rider and window.
+  CREATE TEMP TABLE w_streak ON COMMIT DROP AS
+  WITH wk AS (
+    SELECT DISTINCT user_id, win,
+           (date_trunc('week', ride_date)::date - date '2000-01-03') / 7 AS w
+    FROM w_r
+  ), isl AS (
+    SELECT user_id, win, w, w - row_number() OVER (PARTITION BY user_id, win ORDER BY w) AS g
+    FROM wk
+  ), runs AS (
+    SELECT user_id, win, count(*)::int AS len, max(w) AS last_w FROM isl GROUP BY user_id, win, g
+  )
+  SELECT DISTINCT ON (user_id, win) user_id, win, len, last_w,
+         (SELECT count(*) FROM wk WHERE wk.user_id = runs.user_id AND wk.win = runs.win)::int AS weeks
+  FROM runs ORDER BY user_id, win, len DESC, last_w DESC;
+
+  -- Per rider and window.
+  CREATE TEMP TABLE w_stat ON COMMIT DROP AS
+  SELECT r.user_id, r.win,
+         count(*)::int AS rides,
+         sum(r.dist) AS dist,
+         sum(r.elev) AS elev,
+         sum(r.moving)::bigint AS moving,
+         count(DISTINCT r.ride_date)::int AS ride_days,
+         count(DISTINCT r.route)::int AS routes,
+         max(r.dist) AS longest,
+         percentile_cont(0.5) WITHIN GROUP (ORDER BY r.start_min) AS start_med,
+         CASE WHEN count(r.kudos_count) > 0 THEN sum(r.kudos_count) END AS kudos,
+         CASE WHEN count(r.comment_count) > 0 THEN sum(r.comment_count) END AS comments,
+         CASE WHEN count(r.pr_count) > 0 THEN sum(r.pr_count) END AS prs,
+         sum(r.kj) AS kj,
+         max(r.group_size) AS biggest_group,
+         count(*) FILTER (WHERE r.route = m.route)::int AS main_rides,
+         CASE WHEN count(r.speed) FILTER (WHERE r.route = m.route) >= 3
+              THEN sum(r.dist) FILTER (WHERE r.route = m.route AND r.speed IS NOT NULL)
+                   / nullif(sum(r.moving) FILTER (WHERE r.route = m.route AND r.speed IS NOT NULL), 0) END AS main_speed,
+         CASE WHEN count(r.real_watts) FILTER (WHERE r.route = m.route) >= 3
+              THEN avg(r.real_watts) FILTER (WHERE r.route = m.route) END AS main_real_watts,
+         count(r.real_watts)::int AS real_watt_rides,
+         count(r.watts)::int AS watt_rides,
+         count(*) FILTER (WHERE r.route = 'hmbw')::int AS hmbw_rides,
+         count(*) FILTER (WHERE r.photo_count > 0)::int AS photo_rides,
+         (SELECT count(DISTINCT p.partner_id) FROM w_p p WHERE p.user_id = r.user_id AND p.win = r.win)::int AS partners,
+         (SELECT count(DISTINCT p.ride_id) FROM w_p p WHERE p.user_id = r.user_id AND p.win = r.win)::int AS shared_rides
+  FROM w_r r
+  LEFT JOIN w_main m ON m.user_id = r.user_id
+  GROUP BY r.user_id, r.win;
+
+  -- Ride counts per route, for ladders and route podiums.
+  CREATE TEMP TABLE w_route_rank ON COMMIT DROP AS
+  SELECT user_id, route, n,
+         rank() OVER (PARTITION BY route ORDER BY n DESC)::int AS rnk,
+         count(*) OVER (PARTITION BY route)::int AS k
+  FROM (SELECT user_id, route, count(*)::int AS n FROM w_r WHERE win = 'cur' GROUP BY 1, 2) s;
+
+  -- Mussel Rock efforts on eligible rides of rankable riders, all time up to the cutoff.
+  CREATE TEMP TABLE w_m ON COMMIT DROP AS
+  SELECT e.user_id, e.elapsed_time_seconds AS secs, e.start_date,
+         (e.start_date AT TIME ZONE 'America/Los_Angeles')::date AS d,
+         r.strava_activity_id, u.segment_board_opt_in AS opt_in,
+         CASE WHEN (e.start_date AT TIME ZONE 'America/Los_Angeles')::date >= c_start THEN 'cur'
+              WHEN (e.start_date AT TIME ZONE 'America/Los_Angeles')::date BETWEEN v_pstart AND v_pend THEN 'prev'
+              ELSE 'earlier' END AS win
+  FROM segment_efforts e
+  JOIN rides r ON r.id = e.ride_id
+  JOIN users u ON u.id = e.user_id AND u.deauthorized_at IS NULL
+  WHERE e.segment_id = wrapped_mussel_rock_segment()
+    AND NOT coalesce(r.is_hidden, false) AND NOT coalesce(r.is_private, false)
+    AND (e.start_date AT TIME ZONE 'America/Los_Angeles')::date <= p_cutoff;
+
+  -- Fitness: qualifying rides (main route, 30+ minutes), both windows,
+  -- using the rider's CURRENT main route for both.
+  CREATE TEMP TABLE w_q ON COMMIT DROP AS
+  WITH q AS (
+    SELECT r.*, exists (SELECT 1 FROM w_p p WHERE p.ride_id = r.id) AS shared
+    FROM w_r r JOIN w_main m ON m.user_id = r.user_id AND m.route = r.route
+    WHERE r.moving >= 1800
+  ), src AS (
+    SELECT user_id, win, bool_or(device_watts IS TRUE AND watts IS NOT NULL) AS uses_real
+    FROM q GROUP BY 1, 2
+  )
+  SELECT q.user_id, q.win, q.id, q.strava_activity_id, q.ride_date, q.start_date, q.speed, q.hr, q.shared,
+         CASE WHEN s.uses_real THEN q.real_watts ELSE q.watts END AS w,
+         NOT s.uses_real AS estimated,
+         CASE WHEN s.uses_real THEN q.real_watts ELSE q.watts END / nullif(q.hr, 0) AS wpb,
+         to_char(q.ride_date, 'YYYY-MM') AS month,
+         ntile(2) OVER (PARTITION BY q.user_id, q.win ORDER BY q.ride_date, q.start_date) AS half,
+         count(*) OVER (PARTITION BY q.user_id, q.win) AS n
+  FROM q JOIN src s ON s.user_id = q.user_id AND s.win = q.win;
+
+  -- Fitness halves (current window), one row per rider and half.
+  CREATE TEMP TABLE w_fh ON COMMIT DROP AS
+  SELECT user_id, half,
+         count(*)::int AS n,
+         count(*) FILTER (WHERE shared)::int AS n_shared,
+         percentile_cont(0.5) WITHIN GROUP (ORDER BY speed) AS speed_all,
+         percentile_cont(0.5) WITHIN GROUP (ORDER BY speed) FILTER (WHERE shared) AS speed_shared,
+         CASE WHEN count(w) >= 3 THEN avg(w) END AS watts,
+         CASE WHEN count(hr) >= 3 THEN avg(hr) END AS hr,
+         CASE WHEN count(wpb) >= 3 THEN percentile_cont(0.5) WITHIN GROUP (ORDER BY wpb) END AS wpb,
+         count(speed)::int AS n_speed
+  FROM w_q WHERE win = 'cur' AND n >= 6
+  GROUP BY user_id, half;
+
+  -- Time to the office: full-length main-route rides (within 15% of the
+  -- rider's median distance on that route in that window), to the rider's
+  -- most common company when 6+ such rides exist, else all of them.
+  CREATE TEMP TABLE w_office ON COMMIT DROP AS
+  WITH med AS (
+    SELECT r.user_id, r.win, percentile_cont(0.5) WITHIN GROUP (ORDER BY r.dist) AS md
+    FROM w_r r JOIN w_main m ON m.user_id = r.user_id AND m.route = r.route
+    GROUP BY 1, 2
+  ), full_len AS (
+    SELECT r.* FROM w_r r
+    JOIN w_main m ON m.user_id = r.user_id AND m.route = r.route
+    JOIN med ON med.user_id = r.user_id AND med.win = r.win
+    WHERE abs(r.dist - med.md) <= 0.15 * med.md AND r.moving > 0 AND r.speed IS NOT NULL
+  ), co AS (
+    SELECT DISTINCT ON (user_id) user_id, company, n FROM (
+      SELECT user_id, company, count(*) AS n FROM full_len
+      WHERE win = 'cur' AND company IS NOT NULL GROUP BY 1, 2
+    ) s ORDER BY user_id, n DESC, company
+  )
+  SELECT f.user_id, f.win, f.id, f.strava_activity_id, f.ride_date, f.start_date, f.moving, f.speed, f.dist,
+         CASE WHEN co.n >= 6 THEN co.company END AS company,
+         ntile(2) OVER (PARTITION BY f.user_id, f.win ORDER BY f.ride_date, f.start_date) AS half,
+         count(*) OVER (PARTITION BY f.user_id, f.win) AS n
+  FROM full_len f LEFT JOIN co ON co.user_id = f.user_id
+  WHERE co.n IS NULL OR co.n < 6 OR f.company = co.company;
+
+  -- Puller / scenic deltas: for every rider U and partner P with 2+ shared
+  -- rides (current window), U's speed on their shared rides against U's
+  -- other shared rides on that route (not with P), else all U's rides on
+  -- that route not shared with P (3+ needed).
+  CREATE TEMP TABLE w_delta ON COMMIT DROP AS
+  WITH pairs AS (
+    SELECT user_id, partner_id, count(DISTINCT ride_id)::int AS n
+    FROM w_p WHERE win = 'cur' GROUP BY 1, 2 HAVING count(DISTINCT ride_id) >= 2
+  ), routes AS (
+    SELECT DISTINCT p.user_id, p.partner_id, p.route
+    FROM w_p p JOIN pairs USING (user_id, partner_id) WHERE p.win = 'cur'
+  ), base AS (
+    SELECT rt.user_id, rt.partner_id, rt.route,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY r.speed)
+             FILTER (WHERE exists (SELECT 1 FROM w_p x WHERE x.ride_id = r.id)) AS b_shared,
+           count(*) FILTER (WHERE exists (SELECT 1 FROM w_p x WHERE x.ride_id = r.id)) AS n_shared,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY r.speed) AS b_all,
+           count(*) AS n_all
+    FROM routes rt
+    JOIN w_r r ON r.user_id = rt.user_id AND r.route = rt.route AND r.win = 'cur' AND r.speed IS NOT NULL
+    WHERE NOT exists (SELECT 1 FROM w_p x WHERE x.ride_id = r.id AND x.partner_id = rt.partner_id)
+    GROUP BY 1, 2, 3
+  ), shared AS (
+    SELECT DISTINCT p.user_id, p.partner_id, p.ride_id, p.route, r.speed
+    FROM w_p p JOIN pairs USING (user_id, partner_id)
+    JOIN w_r r ON r.id = p.ride_id
+    WHERE p.win = 'cur' AND r.speed IS NOT NULL
+  )
+  SELECT s.user_id, s.partner_id, pairs.n AS shared_rides,
+         avg(s.speed - CASE WHEN b.n_shared >= 3 THEN b.b_shared ELSE b.b_all END) AS delta,
+         count(*)::int AS used
+  FROM shared s
+  JOIN pairs USING (user_id, partner_id)
+  JOIN base b ON b.user_id = s.user_id AND b.partner_id = s.partner_id AND b.route = s.route
+  WHERE b.n_shared >= 3 OR b.n_all >= 3
+  GROUP BY s.user_id, s.partner_id, pairs.n;
+
+  -- Podium rankings: (category, scope) → value per rider, lower_better.
+  CREATE TEMP TABLE w_rank ON COMMIT DROP AS
+  WITH v AS (
+    SELECT 'most_rides' AS category, route AS scope, user_id, n::float8 AS value, false AS lower_better, 1 AS ord
+      FROM w_route_rank WHERE route IN ('bayway', 'skyline', 'hmbw')
+    UNION ALL
+    SELECT 'fastest', route, user_id, percentile_cont(0.5) WITHIN GROUP (ORDER BY speed), false, 2
+      FROM w_r WHERE win = 'cur' AND route IN ('bayway', 'skyline', 'hmbw') AND speed IS NOT NULL
+      GROUP BY route, user_id HAVING count(*) >= 5
+    UNION ALL
+    SELECT 'most_watts', route, user_id, avg(real_watts), false, 3
+      FROM w_r WHERE win = 'cur' AND route IN ('bayway', 'skyline', 'hmbw') AND real_watts IS NOT NULL
+      GROUP BY route, user_id HAVING count(*) >= 5
+    UNION ALL
+    SELECT 'earliest', route, user_id, percentile_cont(0.5) WITHIN GROUP (ORDER BY start_min), true, 4
+      FROM w_r WHERE win = 'cur' AND route IN ('bayway', 'skyline', 'hmbw')
+      GROUP BY route, user_id HAVING count(*) >= 5
+    UNION ALL
+    SELECT 'longest_streak', NULL, user_id, len, false, 5 FROM w_streak WHERE win = 'cur' AND len >= 3
+    UNION ALL
+    SELECT 'most_partners', NULL, user_id, partners, false, 6 FROM w_stat WHERE win = 'cur' AND partners >= 3
+    UNION ALL
+    SELECT 'most_distance', NULL, user_id, dist, false, 7 FROM w_stat WHERE win = 'cur'
+    UNION ALL
+    SELECT 'most_rides_overall', NULL, user_id, rides, false, 8 FROM w_stat WHERE win = 'cur'
+    UNION ALL
+    SELECT 'mussel_rock', NULL, user_id, min(secs), true, 9
+      FROM w_m WHERE win = 'cur' AND opt_in GROUP BY user_id
+    UNION ALL
+    SELECT 'top_commuter', company, user_id, count(*), false, 10
+      FROM w_r WHERE win = 'cur' AND company IS NOT NULL
+      GROUP BY company, user_id
+  )
+  SELECT v.*,
+         CASE WHEN lower_better THEN rank() OVER (PARTITION BY category, scope ORDER BY value ASC)
+              ELSE rank() OVER (PARTITION BY category, scope ORDER BY value DESC) END::int AS rnk,
+         count(*) OVER (PARTITION BY category, scope)::int AS k
+  FROM v;
+  DELETE FROM w_rank WHERE k < 3;
+
+  -- Archetype inputs that depend on everyone.
+  SELECT count(*) INTO v_weeks FROM (
+    SELECT DISTINCT date_trunc('week', d) FROM generate_series(c_start::timestamp, p_cutoff::timestamp, interval '1 day') d
+  ) s;
+
+  CREATE TEMP TABLE w_arch_base ON COMMIT DROP AS
+  WITH fresh AS (
+    SELECT f.user_id FROM w_first f WHERE f.route IS NULL AND f.first_date >= c_start
+  ), welcome AS (
+    SELECT p.user_id, count(DISTINCT p.ride_id)::int AS n
+    FROM w_p p JOIN fresh ON fresh.user_id = p.partner_id
+    WHERE p.win = 'cur' GROUP BY p.user_id
+  ), welcome_r AS (
+    SELECT user_id, n, rank() OVER (ORDER BY n DESC)::int AS rnk FROM welcome WHERE n >= 3
+  ), partners_r AS (
+    SELECT user_id, partners, rank() OVER (ORDER BY partners DESC)::int AS rnk
+    FROM w_stat WHERE win = 'cur' AND partners > 0
+  ), speed_on AS (
+    -- median speed per rider on each route, riders with 5+ timed rides there
+    SELECT route, user_id, percentile_cont(0.5) WITHIN GROUP (ORDER BY speed) AS s
+    FROM w_r WHERE win = 'cur' AND speed IS NOT NULL GROUP BY 1, 2 HAVING count(*) >= 5
+  ), speed_r AS (
+    SELECT route, user_id, rank() OVER (PARTITION BY route ORDER BY s DESC)::int AS rnk,
+           count(*) OVER (PARTITION BY route)::int AS k
+    FROM speed_on
+  ), start_on AS (
+    SELECT route, user_id, percentile_cont(0.5) WITHIN GROUP (ORDER BY start_min) AS s
+    FROM w_r WHERE win = 'cur' GROUP BY 1, 2 HAVING count(*) >= 5
+  ), start_p25 AS (
+    SELECT route, percentile_cont(0.25) WITHIN GROUP (ORDER BY s) AS p25, count(*) AS k FROM start_on GROUP BY route
+  )
+  SELECT s.user_id, m.route AS main_route,
+         (f.first_date >= c_start) AS fresh,
+         (pr.rnk <= 3 AND s.partners >= 5) AS connector,
+         (sr.k >= 4 AND sr.rnk <= ceil(sr.k * 0.25)) AS route_hero,
+         (rr.rnk <= 5 AND rr.n >= 10) AS route_royalty,
+         (m.route = 'hmbw' OR (s.hmbw_rides >= 3 AND s.hmbw_rides >= 0.25 * s.rides)) AS hmb_lunatic,
+         (s.routes >= 4) AS route_roulette,
+         (wr.rnk <= 3) AS welcoming_committee,
+         (so.s < sp.p25 AND rr.n >= 5) AS early_bird,
+         (ps.rides >= 5 AND s.rides >= 1.5 * ps.rides AND s.rides >= ps.rides + 5) AS comeback,
+         (s.rides >= 5 AND s.main_rides >= 0.9 * s.rides) AS purist,
+         (st.weeks >= 0.5 * v_weeks) AS regular,
+         (s.rides >= 5 AND s.shared_rides < 0.1 * s.rides) AS lone_wolf,
+         coalesce(wr.n, 0) AS welcome_rides
+  FROM w_stat s
+  JOIN w_main m ON m.user_id = s.user_id
+  LEFT JOIN w_first f ON f.user_id = s.user_id AND f.route IS NULL
+  LEFT JOIN partners_r pr ON pr.user_id = s.user_id
+  LEFT JOIN speed_r sr ON sr.user_id = s.user_id AND sr.route = m.route
+  LEFT JOIN w_route_rank rr ON rr.user_id = s.user_id AND rr.route = m.route
+  LEFT JOIN welcome_r wr ON wr.user_id = s.user_id
+  LEFT JOIN start_on so ON so.user_id = s.user_id AND so.route = m.route
+  LEFT JOIN start_p25 sp ON sp.route = m.route
+  LEFT JOIN w_stat ps ON ps.user_id = s.user_id AND ps.win = 'prev'
+  LEFT JOIN w_streak st ON st.user_id = s.user_id AND st.win = 'cur'
+  WHERE s.win = 'cur';
+
+  -- Community block, identical for every rider.
+  CREATE TEMP TABLE w_comm ON COMMIT DROP AS
+  WITH cur AS (SELECT * FROM w_stat WHERE win = 'cur'),
+  trend AS (
+    SELECT (l.wpb - e.wpb) / e.wpb AS ch
+    FROM w_fh e JOIN w_fh l ON l.user_id = e.user_id AND l.half = 2
+    WHERE e.half = 1 AND e.wpb > 0 AND l.wpb IS NOT NULL
+  ), big AS (
+    SELECT g.id, g.ride_date, g.route_category, g.rider_count
+    FROM group_rides g
+    WHERE g.ride_date BETWEEN c_start AND p_cutoff AND g.rider_count >= 2 AND g.route_category <> 'other'
+    ORDER BY g.rider_count DESC, g.ride_date DESC LIMIT 1
+  )
+  SELECT jsonb_build_object(
+    'riders', (SELECT count(*) FROM cur),
+    'new_riders', (SELECT count(*) FROM w_first f JOIN cur USING (user_id) WHERE f.route IS NULL AND f.first_date >= c_start),
+    'total_rides', (SELECT coalesce(sum(rides), 0) FROM cur),
+    'total_distance_meters', (SELECT round(coalesce(sum(dist), 0)::numeric, 1) FROM cur),
+    'mean_distance_meters', (SELECT round(avg(dist)::numeric, 1) FROM cur),
+    'median_distance_meters', (SELECT round((percentile_cont(0.5) WITHIN GROUP (ORDER BY dist))::numeric, 1) FROM cur),
+    'group_rides', (SELECT count(*) FROM group_rides g WHERE g.ride_date BETWEEN c_start AND p_cutoff
+                     AND g.rider_count >= 2 AND g.route_category <> 'other'),
+    'biggest_group', (SELECT jsonb_build_object('group_ride_id', id, 'ride_date', ride_date,
+                       'route', route_category, 'rider_count', rider_count) FROM big),
+    'fitness_trend', (SELECT CASE WHEN count(*) >= 5 THEN jsonb_build_object(
+                       'median_change', round((percentile_cont(0.5) WITHIN GROUP (ORDER BY ch))::numeric, 4),
+                       'riders', count(*)) END FROM trend)
+  ) AS doc;
+END;
+$$;
+
+-- ------------------------------------------------------------
+-- wrapped_build: one rider's WrappedData from the temp tables
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION wrapped_build(p_user uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  meta record;
+  u record;
+  cur record;
+  prv record;
+  arch record;
+  v_main text;
+  v_short boolean;
+  v_keys text[] := '{}';
+  v_key text;
+  v_secondary text;
+  v_ladder jsonb;
+  v_my_rank int;
+  v_intro jsonb;
+  v_share jsonb;
+  v_badges jsonb := '[]';
+  v_k int;
+  v_rank_r int;
+  v_rank_d int;
+  v_top10 int;
+  v_top25 int;
+  v_yoy jsonb;
+  v_fitness jsonb;
+  v_epic jsonb;
+  v_crew jsonb;
+  v_puller jsonb;
+  v_scenic jsonb;
+  v_effect jsonb;
+  v_memorable jsonb;
+  v_podiums jsonb;
+  v_summary jsonb;
+  v_backgrounds jsonb := '{}';
+  v_flags text[] := '{}';
+  v_best_buddy uuid;
+  v_epic_ride uuid;
+  v_epic_dist float8;
+  v_median_dist float8;
+  v_tier text;
+  v_fh1 record;
+  v_fh2 record;
+  v_use_shared boolean;
+  v_improve jsonb := '[]';
+  v_headline jsonb;
+  v_mussel jsonb;
+  v_mr record;
+  v_office jsonb;
+  v_office_e float8;
+  v_office_l float8;
+  v_office_n int;
+  v_office_company text;
+  v_months jsonb;
+  v_prev_q int;
+  v_vs jsonb;
+  v_estimated boolean;
+  v_pr_timeline jsonb;
+  v_fastest jsonb;
+  v_slowest jsonb;
+  v_full_n int;
+  v_nudge jsonb;
+  v_uses int;
+  v_bg_slides text[] := ARRAY['intro','archetype','fitness','yoy','epic','crew','memorable','podiums','community','summary'];
+  v_pref uuid;
+  v_choice uuid;
+  v_used jsonb := '{}';
+  v_slide text;
+  v_photo_ids uuid[];
+  v_puller_id uuid;
+  v_scenic_id uuid;
+  v_tier_min int;
+  v_group_member jsonb;
+  v_wpb_e float8;
+  v_wpb_l float8;
+  m_first record;
+  m_best record;
+  v_mussel_prev_best int;
+  v_mussel_earlier_best int;
+  v_new_bests int;
+  v_best_month text;
+BEGIN
+  SELECT * INTO meta FROM w_meta;
+  SELECT id, coalesce(display_name, 'Anonymous') AS name, avatar_url, display_name
+    INTO u FROM users WHERE id = p_user AND deauthorized_at IS NULL;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  SELECT * INTO cur FROM w_stat WHERE user_id = p_user AND win = 'cur';
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  SELECT * INTO prv FROM w_stat WHERE user_id = p_user AND win = 'prev';
+  SELECT * INTO arch FROM w_arch_base WHERE user_id = p_user;
+  v_main := arch.main_route;
+  v_short := cur.rides < 3;
+
+  -- ---------------- archetype ----------------
+  IF arch.fresh THEN v_keys := v_keys || 'fresh_legs'::text; END IF;
+  IF arch.connector THEN v_keys := v_keys || 'connector'::text; END IF;
+  IF arch.route_hero THEN v_keys := v_keys || 'route_hero'::text; END IF;
+  IF arch.route_royalty THEN v_keys := v_keys || 'route_royalty'::text; END IF;
+  IF arch.hmb_lunatic THEN v_keys := v_keys || 'hmb_lunatic'::text; END IF;
+  IF arch.route_roulette THEN v_keys := v_keys || 'route_roulette'::text; END IF;
+  IF arch.welcoming_committee THEN v_keys := v_keys || 'welcoming_committee'::text; END IF;
+  IF arch.early_bird THEN v_keys := v_keys || 'early_bird'::text; END IF;
+  IF arch.comeback THEN v_keys := v_keys || 'comeback'::text; END IF;
+  IF arch.purist THEN v_keys := v_keys || 'purist'::text; END IF;
+  IF arch.regular THEN v_keys := v_keys || 'regular'::text; END IF;
+  IF arch.lone_wolf THEN v_keys := v_keys || 'lone_wolf'::text; END IF;
+  v_key := coalesce(v_keys[1], 'rider');
+  v_secondary := NULL;
+  FOR i IN 2 .. coalesce(array_length(v_keys, 1), 0) LOOP
+    -- "Half Moon Bayway Royalty / Part-time Half Moon Lunatic" says one thing twice.
+    CONTINUE WHEN v_keys[i] = 'hmb_lunatic' AND v_main = 'hmbw';
+    CONTINUE WHEN v_keys[i] = 'purist' AND v_key = 'route_royalty';
+    v_secondary := v_keys[i];
+    EXIT;
+  END LOOP;
+
+  SELECT rnk INTO v_my_rank FROM w_route_rank WHERE user_id = p_user AND route = v_main;
+  IF v_my_rank <= 10 THEN
+    SELECT jsonb_agg(jsonb_build_object('user_id', x.user_id, 'name', coalesce(us.display_name, 'Anonymous'),
+             'avatar_url', us.avatar_url, 'value', x.n, 'rank', x.rnk, 'me', x.user_id = p_user)
+             ORDER BY x.pos)
+      INTO v_ladder
+    FROM (
+      SELECT rr.*, row_number() OVER (ORDER BY rr.rnk, rr.n DESC, coalesce(rr.user_id = p_user, false) DESC, rr.user_id) AS pos
+      FROM w_route_rank rr WHERE rr.route = v_main
+    ) x JOIN users us ON us.id = x.user_id
+    WHERE x.pos <= 3
+       OR (v_my_rank > 3 AND x.pos BETWEEN
+            (SELECT pos FROM (SELECT user_id, row_number() OVER (ORDER BY rnk, n DESC, coalesce(user_id = p_user, false) DESC, user_id) AS pos
+                              FROM w_route_rank WHERE route = v_main) z WHERE z.user_id = p_user) - 2
+            AND
+            (SELECT pos FROM (SELECT user_id, row_number() OVER (ORDER BY rnk, n DESC, coalesce(user_id = p_user, false) DESC, user_id) AS pos
+                              FROM w_route_rank WHERE route = v_main) z WHERE z.user_id = p_user) + 2);
+  END IF;
+
+  -- ---------------- share_of_riding ----------------
+  SELECT count(*) INTO v_k FROM w_stat WHERE win = 'cur';
+  SELECT 1 + count(*) INTO v_rank_r FROM w_stat WHERE win = 'cur' AND rides > cur.rides;
+  SELECT 1 + count(*) INTO v_rank_d FROM w_stat WHERE win = 'cur' AND dist > cur.dist;
+  v_top10 := greatest(3, ceil(v_k * 0.10)::int);
+  v_top25 := greatest(3, ceil(v_k * 0.25)::int);
+  IF v_rank_d <= v_top10 OR v_rank_r <= v_top10 THEN
+    v_badges := v_badges || jsonb_build_array(jsonb_build_object('key', 'top_10',
+      'basis', CASE WHEN v_rank_d <= v_rank_r THEN 'distance' ELSE 'rides' END,
+      'rank', least(v_rank_d, v_rank_r), 'of', v_k));
+  END IF;
+  IF cur.rides >= 10 AND cur.rides::float8 / greatest((SELECT rides FROM w_all WHERE user_id = p_user), 1) > 0.5 THEN
+    v_badges := v_badges || jsonb_build_array(jsonb_build_object('key', 'majority', 'basis', 'rides',
+      'rank', NULL, 'of', NULL));
+  END IF;
+  IF v_rank_d <= v_top25 OR v_rank_r <= v_top25 THEN
+    v_badges := v_badges || jsonb_build_array(jsonb_build_object('key', 'top_25',
+      'basis', CASE WHEN v_rank_d <= v_rank_r THEN 'distance' ELSE 'rides' END,
+      'rank', least(v_rank_d, v_rank_r), 'of', v_k));
+  END IF;
+  SELECT jsonb_build_object(
+    'my_distance', round(cur.dist::numeric, 1),
+    'my_rides', cur.rides,
+    'community_avg_distance', round(avg(s.dist)::numeric, 1),
+    'community_median_distance', round((percentile_cont(0.5) WITHIN GROUP (ORDER BY s.dist))::numeric, 1),
+    'community_avg_rides', round(avg(s.rides)::numeric, 1),
+    'sf2g_share_rides', round((cur.rides::float8 / greatest(a.rides, cur.rides, 1))::numeric, 4),
+    'sf2g_share_distance', round((cur.dist / greatest(a.dist, cur.dist, 1))::numeric, 4),
+    'rank_rides', v_rank_r,
+    'rank_distance', v_rank_d,
+    'riders', v_k,
+    'percentile_rides', round((1 - (v_rank_r - 1)::numeric / v_k), 4),
+    'percentile_distance', round((1 - (v_rank_d - 1)::numeric / v_k), 4),
+    'badges', v_badges)
+    INTO v_share
+  FROM w_stat s LEFT JOIN w_all a ON a.user_id = p_user
+  WHERE s.win = 'cur'
+  GROUP BY a.rides, a.dist;
+
+  -- ---------------- intro ----------------
+  SELECT jsonb_build_object(
+    'rides', cur.rides,
+    'distance_meters', round(cur.dist::numeric, 1),
+    'elevation_meters', round(cur.elev::numeric, 1),
+    'moving_seconds', cur.moving,
+    'ride_days', cur.ride_days,
+    'main_route', v_main,
+    'per_route', (SELECT jsonb_object_agg(route, n) FROM w_route_rank WHERE user_id = p_user),
+    'earth_fraction', round((cur.dist / 40075000.0)::numeric, 5),
+    'everests', round((cur.elev / 8849.0)::numeric, 3),
+    'energy_kwh', CASE WHEN cur.kj > 0 THEN round((cur.kj / 3600.0)::numeric, 2) END,
+    -- One data-centre AI accelerator draws about 700 W (NVIDIA H100 SXM TDP).
+    'ai_chip_hours', CASE WHEN cur.kj > 0 THEN round((cur.kj / 3600.0 / 0.7)::numeric, 1) END,
+    'first_year', coalesce(arch.fresh, false),
+    'highlight_ride', CASE WHEN v_short THEN (
+      SELECT jsonb_build_object('strava_activity_id', r.strava_activity_id, 'name', r.name,
+               'ride_date', r.ride_date, 'route', r.route, 'distance_meters', round(r.dist::numeric, 1),
+               'group_size', r.group_size)
+      FROM w_r r WHERE r.user_id = p_user AND r.win = 'cur'
+      ORDER BY r.group_size DESC, r.ride_date DESC LIMIT 1) END)
+    INTO v_intro;
+
+  -- ---------------- yoy ----------------
+  IF prv.user_id IS NOT NULL THEN
+    v_yoy := jsonb_build_object(
+      'thin_previous', prv.rides < 5,
+      'rows', jsonb_build_array(
+        jsonb_build_object('key', 'rides', 'current', cur.rides, 'previous', prv.rides),
+        jsonb_build_object('key', 'distance_meters', 'current', round(cur.dist::numeric, 1), 'previous', round(prv.dist::numeric, 1)),
+        jsonb_build_object('key', 'elevation_meters', 'current', round(cur.elev::numeric, 1), 'previous', round(prv.elev::numeric, 1)),
+        jsonb_build_object('key', 'moving_seconds', 'current', cur.moving, 'previous', prv.moving),
+        jsonb_build_object('key', 'ride_days', 'current', cur.ride_days, 'previous', prv.ride_days),
+        jsonb_build_object('key', 'avg_speed_mps', 'current', round(cur.main_speed::numeric, 3), 'previous', round(prv.main_speed::numeric, 3)),
+        jsonb_build_object('key', 'longest_week_streak',
+          'current', (SELECT len FROM w_streak WHERE user_id = p_user AND win = 'cur'),
+          'previous', (SELECT len FROM w_streak WHERE user_id = p_user AND win = 'prev')),
+        jsonb_build_object('key', 'routes_ridden', 'current', cur.routes, 'previous', prv.routes),
+        jsonb_build_object('key', 'longest_ride_meters', 'current', round(cur.longest::numeric, 1), 'previous', round(prv.longest::numeric, 1)),
+        jsonb_build_object('key', 'partners', 'current', cur.partners, 'previous', prv.partners),
+        jsonb_build_object('key', 'shared_rides', 'current', cur.shared_rides, 'previous', prv.shared_rides),
+        jsonb_build_object('key', 'biggest_group', 'current', cur.biggest_group, 'previous', prv.biggest_group),
+        jsonb_build_object('key', 'avg_real_watts', 'current', round(cur.main_real_watts::numeric, 1), 'previous', round(prv.main_real_watts::numeric, 1)),
+        jsonb_build_object('key', 'earliest_start_minute', 'current', round(cur.start_med::numeric), 'previous', round(prv.start_med::numeric)),
+        jsonb_build_object('key', 'kudos', 'current', CASE WHEN prv.kudos IS NOT NULL THEN cur.kudos END, 'previous', prv.kudos)
+      ));
+  END IF;
+
+  -- ---------------- fitness ----------------
+  SELECT * INTO v_fh1 FROM w_fh WHERE user_id = p_user AND half = 1;
+  SELECT * INTO v_fh2 FROM w_fh WHERE user_id = p_user AND half = 2;
+  IF v_fh1.user_id IS NOT NULL AND v_fh2.user_id IS NOT NULL THEN
+    v_use_shared := v_fh1.n_shared >= 3 AND v_fh2.n_shared >= 3;
+    SELECT bool_or(estimated) AND bool_or(w IS NOT NULL) INTO v_estimated FROM w_q WHERE user_id = p_user AND win = 'cur';
+
+    -- Time to the office / on the route.
+    SELECT count(*), max(company) INTO v_office_n, v_office_company FROM w_office WHERE user_id = p_user AND win = 'cur';
+    IF v_office_n >= 6 THEN
+      SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY moving) FILTER (WHERE half = 1),
+             percentile_cont(0.5) WITHIN GROUP (ORDER BY moving) FILTER (WHERE half = 2)
+        INTO v_office_e, v_office_l
+      FROM w_office WHERE user_id = p_user AND win = 'cur';
+      v_office := jsonb_build_object('basis', CASE WHEN v_office_company IS NOT NULL THEN 'office' ELSE 'route' END,
+        'company', v_office_company, 'route', v_main, 'rides', v_office_n,
+        'early_seconds', round(v_office_e::numeric), 'late_seconds', round(v_office_l::numeric),
+        'fastest_seconds', (SELECT min(moving) FROM w_office WHERE user_id = p_user AND win = 'cur'),
+        'fastest_strava_activity_id', (SELECT strava_activity_id FROM w_office WHERE user_id = p_user AND win = 'cur' ORDER BY moving, ride_date LIMIT 1));
+    END IF;
+
+    -- Months.
+    SELECT jsonb_agg(m ORDER BY m->>'month') INTO v_months FROM (
+      SELECT jsonb_build_object('month', q.month, 'rides', count(*),
+               'watts', round(avg(q.w)::numeric, 1),
+               'heartrate', round(avg(q.hr)::numeric, 1),
+               'speed_mps', round((percentile_cont(0.5) WITHIN GROUP (ORDER BY q.speed))::numeric, 3),
+               'watts_per_beat', round((percentile_cont(0.5) WITHIN GROUP (ORDER BY q.wpb))::numeric, 4),
+               'office_seconds', (SELECT round((percentile_cont(0.5) WITHIN GROUP (ORDER BY o.moving))::numeric)
+                                  FROM w_office o WHERE o.user_id = p_user AND o.win = 'cur'
+                                    AND to_char(o.ride_date, 'YYYY-MM') = q.month AND v_office_n >= 6)) AS m
+      FROM w_q q WHERE q.user_id = p_user AND q.win = 'cur'
+      GROUP BY q.month HAVING count(*) >= 2
+    ) s;
+
+    -- Mussel Rock.
+    SELECT * INTO m_first FROM w_m WHERE user_id = p_user AND win = 'cur' ORDER BY start_date LIMIT 1;
+    IF FOUND THEN
+      SELECT * INTO m_best FROM w_m WHERE user_id = p_user AND win = 'cur' ORDER BY secs, start_date LIMIT 1;
+      SELECT min(secs) INTO v_mussel_earlier_best FROM w_m WHERE user_id = p_user AND win IN ('prev', 'earlier');
+      SELECT min(secs) INTO v_mussel_prev_best FROM w_m WHERE user_id = p_user AND win = 'prev';
+      SELECT count(*) INTO v_new_bests FROM (
+        SELECT secs, min(secs) OVER (ORDER BY start_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS before
+        FROM w_m WHERE user_id = p_user AND win = 'cur'
+      ) s WHERE before IS NOT NULL AND secs < before;
+      v_mussel := jsonb_build_object(
+        'segment_id', wrapped_mussel_rock_segment(),
+        'first_seconds', m_first.secs, 'first_date', m_first.d,
+        'best_seconds', m_best.secs, 'best_date', m_best.d,
+        'best_strava_activity_id', m_best.strava_activity_id,
+        'efforts', (SELECT count(*) FROM w_m WHERE user_id = p_user AND win = 'cur'),
+        'is_pr', v_mussel_earlier_best IS NULL OR m_best.secs < v_mussel_earlier_best,
+        'new_bests', v_new_bests);
+    END IF;
+
+    -- Improvements early → late (positive change = better).
+    v_improve := '[]';
+    IF v_mussel IS NOT NULL AND (v_mussel->>'efforts')::int >= 3 THEN
+      v_improve := v_improve || jsonb_build_array(jsonb_build_object('key', 'mussel_rock',
+        'early', m_first.secs, 'late', m_best.secs,
+        'change', round(((m_first.secs - m_best.secs)::numeric / m_first.secs), 4)));
+    END IF;
+    IF v_fh1.watts IS NOT NULL AND v_fh2.watts IS NOT NULL THEN
+      v_improve := v_improve || jsonb_build_array(jsonb_build_object('key', 'watts',
+        'early', round(v_fh1.watts::numeric, 1), 'late', round(v_fh2.watts::numeric, 1),
+        'change', round(((v_fh2.watts - v_fh1.watts) / v_fh1.watts)::numeric, 4)));
+    END IF;
+    IF v_fh1.hr IS NOT NULL AND v_fh2.hr IS NOT NULL THEN
+      v_improve := v_improve || jsonb_build_array(jsonb_build_object('key', 'heartrate',
+        'early', round(v_fh1.hr::numeric, 1), 'late', round(v_fh2.hr::numeric, 1),
+        'change', round(((v_fh1.hr - v_fh2.hr) / v_fh1.hr)::numeric, 4)));
+    END IF;
+    IF v_fh1.wpb IS NOT NULL AND v_fh2.wpb IS NOT NULL AND v_fh1.wpb > 0 THEN
+      v_improve := v_improve || jsonb_build_array(jsonb_build_object('key', 'watts_per_beat',
+        'early', round(v_fh1.wpb::numeric, 4), 'late', round(v_fh2.wpb::numeric, 4),
+        'change', round(((v_fh2.wpb - v_fh1.wpb) / v_fh1.wpb)::numeric, 4)));
+    END IF;
+    IF (CASE WHEN v_use_shared THEN v_fh1.speed_shared ELSE v_fh1.speed_all END) > 0 THEN
+      v_improve := v_improve || jsonb_build_array(jsonb_build_object('key', 'speed',
+        'early', round((CASE WHEN v_use_shared THEN v_fh1.speed_shared ELSE v_fh1.speed_all END)::numeric, 3),
+        'late', round((CASE WHEN v_use_shared THEN v_fh2.speed_shared ELSE v_fh2.speed_all END)::numeric, 3),
+        'change', round(((CASE WHEN v_use_shared THEN v_fh2.speed_shared ELSE v_fh2.speed_all END)
+                         / (CASE WHEN v_use_shared THEN v_fh1.speed_shared ELSE v_fh1.speed_all END) - 1)::numeric, 4)));
+    END IF;
+    IF v_office_e > 0 AND v_office_l IS NOT NULL THEN
+      v_improve := v_improve || jsonb_build_array(jsonb_build_object('key', 'time_to_office',
+        'early', round(v_office_e::numeric), 'late', round(v_office_l::numeric),
+        'change', round(((v_office_e - v_office_l) / v_office_e)::numeric, 4)));
+    END IF;
+    -- Keep better (+1% or more) and steady (within 1%); drop worse.
+    SELECT coalesce(jsonb_agg(x || jsonb_build_object('status',
+             CASE WHEN (x->>'change')::numeric >= 0.01 THEN 'better' ELSE 'steady' END)), '[]')
+      INTO v_improve
+    FROM jsonb_array_elements(v_improve) x WHERE (x->>'change')::numeric > -0.01;
+
+    -- Headline.
+    IF v_mussel IS NOT NULL AND (v_mussel->>'efforts')::int >= 3
+       AND (v_mussel->>'best_seconds')::int < (v_mussel->>'first_seconds')::int THEN
+      v_headline := jsonb_build_object('key', 'mussel_rock', 'seconds', m_first.secs - m_best.secs,
+                                       'change', round(((m_first.secs - m_best.secs)::numeric / m_first.secs), 4));
+    ELSE
+      SELECT x INTO v_headline FROM jsonb_array_elements(v_improve) x
+      WHERE x->>'key' IN ('watts_per_beat', 'watts', 'speed', 'time_to_office') AND x->>'status' = 'better'
+      ORDER BY (x->>'change')::numeric DESC,
+               array_position(ARRAY['watts_per_beat', 'watts', 'speed', 'time_to_office'], x->>'key')
+      LIMIT 1;
+      IF v_headline IS NULL THEN
+        SELECT q.month INTO v_best_month FROM w_q q WHERE q.user_id = p_user AND q.win = 'cur'
+        GROUP BY q.month HAVING count(*) >= 2
+        ORDER BY avg(q.w) DESC NULLS LAST, percentile_cont(0.5) WITHIN GROUP (ORDER BY q.speed) DESC NULLS LAST, q.month
+        LIMIT 1;
+        v_headline := jsonb_build_object('key', 'best_month', 'month', v_best_month);
+      END IF;
+    END IF;
+
+    -- New personal bests during the year.
+    WITH tl0 AS (
+      SELECT r.ride_date AS d, 'speed' AS kind, round(r.speed::numeric, 3) AS value,
+             r.speed > max(r.speed) OVER (ORDER BY r.ride_date, r.start_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS best
+      FROM w_r r WHERE r.user_id = p_user AND r.win = 'cur' AND r.route = v_main AND r.speed IS NOT NULL
+      UNION ALL
+      SELECT m.d, 'mussel_rock', m.secs,
+             m.secs < min(m.secs) OVER (ORDER BY m.start_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+      FROM w_m m WHERE m.user_id = p_user AND m.win = 'cur'
+    ), tl AS (SELECT * FROM tl0 WHERE best)
+    SELECT jsonb_build_object('count', (SELECT count(*) FROM tl),
+             'items', coalesce((SELECT jsonb_agg(i ORDER BY d) FROM (
+                SELECT jsonb_build_object('date', d, 'kind', kind, 'value', value) AS i, d
+                FROM tl ORDER BY d DESC LIMIT 10) z), '[]'))
+      INTO v_pr_timeline;
+
+    -- vs previous year (5+ qualifying rides last year).
+    SELECT count(*) INTO v_prev_q FROM w_q WHERE user_id = p_user AND win = 'prev';
+    IF v_prev_q >= 5 THEN
+      v_vs := jsonb_build_object(
+        'watts', (SELECT round(avg(w)::numeric, 1) FROM w_q WHERE user_id = p_user AND win = 'prev' HAVING count(w) >= 3),
+        'heartrate', (SELECT round(avg(hr)::numeric, 1) FROM w_q WHERE user_id = p_user AND win = 'prev' HAVING count(hr) >= 3),
+        'office_seconds', (SELECT round((percentile_cont(0.5) WITHIN GROUP (ORDER BY moving))::numeric)
+                           FROM w_office WHERE user_id = p_user AND win = 'prev' HAVING count(*) >= 3),
+        'mussel_rock_best_seconds', v_mussel_prev_best,
+        'months', (SELECT jsonb_agg(m ORDER BY m->>'month') FROM (
+                     SELECT jsonb_build_object('month', q.month, 'rides', count(*),
+                       'watts', round(avg(q.w)::numeric, 1),
+                       'speed_mps', round((percentile_cont(0.5) WITHIN GROUP (ORDER BY q.speed))::numeric, 3),
+                       'office_seconds', (SELECT round((percentile_cont(0.5) WITHIN GROUP (ORDER BY o.moving))::numeric)
+                                          FROM w_office o WHERE o.user_id = p_user AND o.win = 'prev'
+                                            AND to_char(o.ride_date, 'YYYY-MM') = q.month)) AS m
+                     FROM w_q q WHERE q.user_id = p_user AND q.win = 'prev'
+                     GROUP BY q.month HAVING count(*) >= 2) s));
+    END IF;
+
+    v_fitness := jsonb_build_object(
+      'route', v_main,
+      'rides', v_fh1.n + v_fh2.n,
+      'watts_estimated', coalesce(v_estimated, false),
+      'speed_basis', CASE WHEN v_use_shared THEN 'shared' ELSE 'all' END,
+      'early', jsonb_build_object('rides', v_fh1.n,
+        'speed_mps', round((CASE WHEN v_fh1.n_speed >= 3 THEN CASE WHEN v_use_shared THEN v_fh1.speed_shared ELSE v_fh1.speed_all END END)::numeric, 3),
+        'watts', round(v_fh1.watts::numeric, 1), 'heartrate', round(v_fh1.hr::numeric, 1),
+        'watts_per_beat', round(v_fh1.wpb::numeric, 4)),
+      'late', jsonb_build_object('rides', v_fh2.n,
+        'speed_mps', round((CASE WHEN v_fh2.n_speed >= 3 THEN CASE WHEN v_use_shared THEN v_fh2.speed_shared ELSE v_fh2.speed_all END END)::numeric, 3),
+        'watts', round(v_fh2.watts::numeric, 1), 'heartrate', round(v_fh2.hr::numeric, 1),
+        'watts_per_beat', round(v_fh2.wpb::numeric, 4)),
+      'by_month', coalesce(v_months, '[]'),
+      'office', v_office,
+      'improvements', v_improve,
+      'headline', v_headline,
+      'mussel_rock', v_mussel,
+      'fastest_commute_seconds', v_office->'fastest_seconds',
+      'strava_pr_count', cur.prs,
+      'pr_timeline', v_pr_timeline,
+      'vs_previous', v_vs);
+  END IF;
+
+  -- ---------------- epic ----------------
+  IF NOT v_short THEN
+    SELECT r.id, r.dist INTO v_epic_ride, v_epic_dist
+      FROM w_r r WHERE r.user_id = p_user AND r.win = 'cur' ORDER BY r.dist DESC, r.ride_date LIMIT 1;
+    SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY dist) INTO v_median_dist
+      FROM w_r WHERE user_id = p_user AND win = 'cur';
+    v_tier := CASE WHEN v_epic_dist >= 160934 THEN 'crazy'
+                   WHEN v_epic_dist >= 1.5 * v_median_dist THEN 'big' ELSE 'longest' END;
+
+    -- Fastest and slowest full-length rides on the main route (5+ needed).
+    WITH med AS (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY dist) AS md
+                 FROM w_r WHERE user_id = p_user AND win = 'cur' AND route = v_main),
+    fl AS (SELECT r.* FROM w_r r, med WHERE r.user_id = p_user AND r.win = 'cur' AND r.route = v_main
+             AND r.speed IS NOT NULL AND abs(r.dist - med.md) <= 0.15 * med.md)
+    SELECT count(*) INTO v_full_n FROM fl;
+    IF v_full_n >= 5 THEN
+      WITH med AS (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY dist) AS md
+                   FROM w_r WHERE user_id = p_user AND win = 'cur' AND route = v_main),
+      fl AS (SELECT r.* FROM w_r r, med WHERE r.user_id = p_user AND r.win = 'cur' AND r.route = v_main
+               AND r.speed IS NOT NULL AND abs(r.dist - med.md) <= 0.15 * med.md),
+      pick AS (
+        (SELECT 'fastest' AS which, * FROM fl ORDER BY speed DESC, ride_date LIMIT 1)
+        UNION ALL
+        (SELECT 'slowest', * FROM fl ORDER BY speed ASC, ride_date LIMIT 1)
+      )
+      SELECT (array_agg(j) FILTER (WHERE which = 'fastest'))[1], (array_agg(j) FILTER (WHERE which = 'slowest'))[1]
+        INTO v_fastest, v_slowest
+      FROM (
+        SELECT pick.which, jsonb_build_object('strava_activity_id', pick.strava_activity_id, 'name', pick.name,
+                 'ride_date', pick.ride_date, 'route', pick.route, 'speed_mps', round(pick.speed::numeric, 3),
+                 'moving_time_seconds', pick.moving, 'distance_meters', round(pick.dist::numeric, 1),
+                 'companions', coalesce((SELECT jsonb_agg(jsonb_build_object('user_id', us.id,
+                     'name', coalesce(us.display_name, 'Anonymous'), 'avatar_url', us.avatar_url) ORDER BY us.display_name)
+                   FROM (SELECT DISTINCT partner_id FROM w_p WHERE ride_id = pick.id LIMIT 5) pp
+                   JOIN users us ON us.id = pp.partner_id), '[]')) AS j
+        FROM pick
+      ) s;
+    END IF;
+
+    SELECT jsonb_build_object(
+      'ride', jsonb_build_object('strava_activity_id', r.strava_activity_id, 'name', r.name, 'ride_date', r.ride_date,
+                'route', r.route, 'distance_meters', round(r.dist::numeric, 1),
+                'elevation_gain_meters', round(r.elev::numeric, 1), 'moving_time_seconds', r.moving,
+                'group_size', r.group_size,
+                'companions', coalesce((SELECT jsonb_agg(jsonb_build_object('user_id', us.id,
+                     'name', coalesce(us.display_name, 'Anonymous'), 'avatar_url', us.avatar_url) ORDER BY us.display_name)
+                   FROM (SELECT DISTINCT partner_id FROM w_p WHERE ride_id = r.id LIMIT 5) pp
+                   JOIN users us ON us.id = pp.partner_id), '[]')),
+      'tier', v_tier,
+      'median_distance_meters', round(v_median_dist::numeric, 1),
+      'weird_routes', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('route', rr.route, 'rides', rr.n, 'riders', rr.k)
+                         ORDER BY array_position(wrapped_route_order(), rr.route))
+        FROM w_route_rank rr WHERE rr.user_id = p_user AND rr.route IN ('royale', 'fleaway', 'mebw', 'febw')), '[]'),
+      'fastest', v_fastest,
+      'slowest', v_slowest,
+      'community_rank', (SELECT CASE WHEN 1 + count(*) <= 10 THEN 1 + count(*) END
+                         FROM w_r x WHERE x.win = 'cur' AND x.dist > r.dist))
+      INTO v_epic
+    FROM w_r r WHERE r.id = v_epic_ride;
+  END IF;
+
+  -- ---------------- crew, puller, scenic, effect ----------------
+  IF cur.partners > 0 THEN
+    -- puller / scenic: prefer regular buddies.
+    SELECT CASE WHEN count(*) FILTER (WHERE shared_rides >= 5) >= 2 THEN 5
+                WHEN count(*) FILTER (WHERE shared_rides >= 3) >= 2 THEN 3 ELSE 2 END
+      INTO v_tier_min FROM w_delta WHERE user_id = p_user;
+    SELECT partner_id INTO v_puller_id FROM w_delta
+      WHERE user_id = p_user AND shared_rides >= v_tier_min AND delta >= 0.2
+      ORDER BY delta DESC, shared_rides DESC, partner_id LIMIT 1;
+    SELECT partner_id INTO v_scenic_id FROM w_delta
+      WHERE user_id = p_user AND shared_rides >= v_tier_min AND delta <= -0.2
+        AND partner_id IS DISTINCT FROM v_puller_id
+      ORDER BY delta ASC, shared_rides DESC, partner_id LIMIT 1;
+    SELECT jsonb_build_object('partner', jsonb_build_object('user_id', us.id, 'name', coalesce(us.display_name, 'Anonymous'),
+             'avatar_url', us.avatar_url), 'shared_rides', d.shared_rides, 'delta_mps', round(d.delta::numeric, 3))
+      INTO v_puller FROM w_delta d JOIN users us ON us.id = d.partner_id
+      WHERE d.user_id = p_user AND d.partner_id = v_puller_id;
+    SELECT jsonb_build_object('partner', jsonb_build_object('user_id', us.id, 'name', coalesce(us.display_name, 'Anonymous'),
+             'avatar_url', us.avatar_url), 'shared_rides', d.shared_rides, 'delta_mps', round(d.delta::numeric, 3))
+      INTO v_scenic FROM w_delta d JOIN users us ON us.id = d.partner_id
+      WHERE d.user_id = p_user AND d.partner_id = v_scenic_id;
+
+    SELECT CASE WHEN count(*) FILTER (WHERE delta > 0) >= 2 AND avg(delta) > 0 THEN
+             jsonb_build_object('riders', count(*) FILTER (WHERE delta > 0), 'avg_delta_mps', round(avg(delta)::numeric, 3)) END
+      INTO v_effect FROM w_delta WHERE partner_id = p_user;
+
+    WITH t AS (
+      SELECT p.partner_id, count(DISTINCT p.ride_id)::int AS n, max(p.ride_date) AS last
+      FROM w_p p WHERE p.user_id = p_user AND p.win = 'cur' GROUP BY p.partner_id
+      ORDER BY n DESC, last DESC, p.partner_id LIMIT 5
+    )
+    SELECT jsonb_build_object(
+      'top', jsonb_agg(jsonb_build_object('user_id', us.id, 'name', coalesce(us.display_name, 'Anonymous'),
+               'avatar_url', us.avatar_url, 'shared_rides', t.n, 'last_ride_date', t.last,
+               'delta_mps', (SELECT round(d.delta::numeric, 3) FROM w_delta d WHERE d.user_id = p_user AND d.partner_id = t.partner_id),
+               'chip', CASE WHEN t.partner_id = v_puller_id THEN 'puller'
+                            WHEN t.partner_id = v_scenic_id THEN 'scenic' END)
+             ORDER BY t.n DESC, t.last DESC, t.partner_id),
+      'partner_count', cur.partners,
+      'shared_rides', cur.shared_rides,
+      'biggest_group', (SELECT jsonb_build_object('group_ride_id', r.group_ride_id, 'ride_date', r.ride_date,
+                          'route', r.route, 'rider_count', r.group_size, 'strava_activity_id', r.strava_activity_id)
+                        FROM w_r r WHERE r.user_id = p_user AND r.win = 'cur' AND r.group_size >= 2 AND r.group_ride_id IS NOT NULL
+                        ORDER BY r.group_size DESC, r.ride_date DESC LIMIT 1))
+      INTO v_crew
+    FROM t JOIN users us ON us.id = t.partner_id;
+    v_best_buddy := (v_crew->'top'->0->>'user_id')::uuid;
+  END IF;
+
+  -- ---------------- memorable ----------------
+  IF NOT v_short THEN
+    WITH sc AS (
+      SELECT r.*,
+             coalesce(r.kudos_count, 0) + 3 * coalesce(r.comment_count, 0) + 5 * (r.group_size - 1)
+             + CASE WHEN r.dist = cur.longest THEN 10 ELSE 0 END
+             + CASE WHEN r.speed IS NOT NULL AND r.speed = max(r.speed) OVER (PARTITION BY r.route) THEN 10 ELSE 0 END
+             + CASE WHEN f.first_ride_id = r.id THEN 10 ELSE 0 END
+             + CASE WHEN r.dist >= 160934 THEN 10 ELSE 0 END
+             + CASE WHEN r.photo_count > 0 THEN 2 ELSE 0 END AS score,
+             array_remove(ARRAY[
+               CASE WHEN r.dist >= 160934 THEN 'epic' END,
+               CASE WHEN r.dist = cur.longest THEN 'longest' END,
+               CASE WHEN r.speed IS NOT NULL AND r.speed = max(r.speed) OVER (PARTITION BY r.route) THEN 'fastest_on_route' END,
+               CASE WHEN f.first_ride_id = r.id THEN 'first_on_route' END,
+               CASE WHEN r.group_size >= 3 THEN 'big_group' END,
+               CASE WHEN coalesce(r.kudos_count, 0) >= 10 THEN 'kudos' END,
+               CASE WHEN coalesce(r.comment_count, 0) >= 2 THEN 'comments' END,
+               CASE WHEN r.photo_count > 0 THEN 'photos' END], NULL) AS reasons
+      FROM w_r r LEFT JOIN w_first f ON f.user_id = r.user_id AND f.route = r.route
+      WHERE r.user_id = p_user AND r.win = 'cur'
+    ), one_per_day AS (
+      SELECT DISTINCT ON (ride_date) * FROM sc ORDER BY ride_date, score DESC, dist DESC
+    ), top3 AS (
+      SELECT * FROM one_per_day ORDER BY score DESC, ride_date DESC LIMIT 3
+    )
+    SELECT jsonb_build_object(
+      'rides', jsonb_agg(jsonb_build_object('strava_activity_id', t.strava_activity_id, 'name', t.name,
+                 'ride_date', t.ride_date, 'route', t.route, 'distance_meters', round(t.dist::numeric, 1),
+                 'kudos_count', t.kudos_count, 'comment_count', t.comment_count, 'group_size', t.group_size,
+                 'group_ride_id', t.group_ride_id, 'photo_count', t.photo_count, 'score', t.score, 'reasons', to_jsonb(t.reasons))
+               ORDER BY t.score DESC, t.ride_date DESC),
+      'kudos_total', cur.kudos,
+      'comment_total', cur.comments)
+      INTO v_memorable FROM top3 t;
+  END IF;
+
+  -- ---------------- podiums ----------------
+  WITH mine AS (
+    SELECT wr.*, row_number() OVER (PARTITION BY coalesce(CASE WHEN wr.category IN ('most_rides','fastest','most_watts','earliest') THEN wr.scope END, wr.category)
+                                    ORDER BY wr.rnk, wr.ord) AS per_route
+    FROM w_rank wr WHERE wr.user_id = p_user AND wr.rnk <= 3
+  ), kept AS (
+    SELECT * FROM mine
+    WHERE NOT (category IN ('most_rides','fastest','most_watts','earliest') AND per_route > 2)
+  )
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+           'category', k.category,
+           'route', CASE WHEN k.category IN ('most_rides','fastest','most_watts','earliest') THEN k.scope END,
+           'company', CASE WHEN k.category = 'top_commuter' THEN k.scope END,
+           'rank', k.rnk, 'value', round(k.value::numeric, 3), 'riders', k.k,
+           'top', (SELECT jsonb_agg(jsonb_build_object('user_id', o.user_id, 'name', coalesce(us.display_name, 'Anonymous'),
+                     'avatar_url', us.avatar_url, 'value', round(o.value::numeric, 3), 'rank', o.rnk)
+                     ORDER BY o.rnk, us.display_name)
+                   FROM w_rank o JOIN users us ON us.id = o.user_id
+                   WHERE o.category = k.category AND o.scope IS NOT DISTINCT FROM k.scope AND o.rnk <= 3))
+         ORDER BY k.rnk, k.ord, k.scope), '[]')
+    INTO v_podiums FROM kept k;
+
+  -- ---------------- summary ----------------
+  IF prv.rides IS NOT NULL AND prv.rides >= cur.rides THEN
+    v_nudge := jsonb_build_object('kind', 'beat_last_year', 'rides_needed', prv.rides - cur.rides + 1, 'previous_rides', prv.rides);
+  ELSE
+    SELECT jsonb_build_object('kind', 'ride_with', 'user', jsonb_build_object('user_id', us.id,
+             'name', coalesce(us.display_name, 'Anonymous'), 'avatar_url', us.avatar_url), 'route', rr.route, 'rides', rr.n)
+      INTO v_nudge
+    FROM w_route_rank rr JOIN users us ON us.id = rr.user_id
+    WHERE rr.route = v_main AND rr.user_id <> p_user
+      AND NOT exists (SELECT 1 FROM w_p p WHERE p.user_id = p_user AND p.partner_id = rr.user_id AND p.win = 'cur')
+    ORDER BY rr.n DESC, us.display_name LIMIT 1;
+  END IF;
+
+  v_summary := jsonb_build_object(
+    'name', u.name,
+    'archetype', v_key,
+    'route', v_main,
+    'rides', cur.rides,
+    'distance_meters', round(cur.dist::numeric, 1),
+    'best_buddy', CASE WHEN v_crew IS NOT NULL THEN v_crew->'top'->0 END,
+    'podiums', coalesce((SELECT jsonb_agg(jsonb_build_object('category', p->'category', 'route', p->'route',
+                  'company', p->'company', 'rank', p->'rank')) FROM (
+                  SELECT p FROM jsonb_array_elements(v_podiums) p LIMIT 3) s), '[]'),
+    'epic', CASE WHEN v_epic IS NOT NULL THEN jsonb_build_object('distance_meters', v_epic->'ride'->'distance_meters',
+              'tier', v_epic->'tier', 'ride_date', v_epic->'ride'->'ride_date', 'route', v_epic->'ride'->'route') END,
+    'fitness_headline', v_fitness->'headline',
+    'certified', (SELECT b FROM jsonb_array_elements(v_badges) b LIMIT 1),
+    'nudge', v_nudge,
+    'short', v_short);
+
+  -- ---------------- backgrounds ----------------
+  -- Rides with photos, in preference order per slide; one ride serves at
+  -- most two slides while unused photo rides remain; at most 10 rides.
+  SELECT array_agg(id ORDER BY ride_date DESC) INTO v_photo_ids
+    FROM w_r WHERE user_id = p_user AND win = 'cur' AND photo_count > 0;
+  IF v_photo_ids IS NOT NULL THEN
+    FOREACH v_slide IN ARRAY v_bg_slides LOOP
+      v_pref := CASE v_slide
+        WHEN 'intro' THEN (SELECT r.id FROM w_r r WHERE r.strava_activity_id = (v_memorable->'rides'->0->>'strava_activity_id')::bigint AND r.user_id = p_user)
+        WHEN 'summary' THEN (SELECT r.id FROM w_r r WHERE r.strava_activity_id = (v_memorable->'rides'->0->>'strava_activity_id')::bigint AND r.user_id = p_user)
+        WHEN 'memorable' THEN (SELECT r.id FROM w_r r WHERE r.strava_activity_id = (v_memorable->'rides'->0->>'strava_activity_id')::bigint AND r.user_id = p_user)
+        WHEN 'archetype' THEN (SELECT r.id FROM w_r r WHERE r.user_id = p_user AND r.win = 'cur' AND r.route = v_main ORDER BY r.ride_date DESC LIMIT 1)
+        WHEN 'fitness' THEN coalesce(
+          (SELECT r.id FROM w_r r WHERE r.user_id = p_user AND r.strava_activity_id = (v_mussel->>'best_strava_activity_id')::bigint),
+          (SELECT r.id FROM w_r r WHERE r.user_id = p_user AND r.win = 'cur' AND r.route = v_main AND r.speed IS NOT NULL ORDER BY r.speed DESC LIMIT 1))
+        WHEN 'yoy' THEN (SELECT r.id FROM w_r r JOIN w_streak s ON s.user_id = r.user_id AND s.win = 'cur'
+                          WHERE r.user_id = p_user AND r.win = 'cur'
+                            AND (date_trunc('week', r.ride_date)::date - date '2000-01-03') / 7 = s.last_w
+                          ORDER BY r.ride_date DESC LIMIT 1)
+        WHEN 'epic' THEN v_epic_ride
+        WHEN 'crew' THEN (SELECT r.id FROM w_r r JOIN w_p p ON p.ride_id = r.id AND p.partner_id = v_best_buddy
+                           WHERE r.user_id = p_user AND r.win = 'cur' ORDER BY r.group_size DESC, r.ride_date DESC LIMIT 1)
+        ELSE (SELECT r.id FROM w_r r WHERE r.user_id = p_user AND r.win = 'cur' ORDER BY r.group_size DESC, r.ride_date DESC LIMIT 1)
+      END;
+      -- Nearest ride with a photo: the preferred one, else same buddy, same route, any.
+      SELECT c.id INTO v_choice FROM w_r c
+      WHERE c.id = ANY (v_photo_ids)
+        AND (coalesce((v_used->>c.id::text)::int, 0) < 2
+             OR NOT exists (SELECT 1 FROM unnest(v_photo_ids) z WHERE NOT v_used ? z::text))
+        AND (v_used ? c.id::text OR (SELECT count(*) FROM jsonb_object_keys(v_used)) < 10)
+      ORDER BY (c.id = v_pref) DESC NULLS LAST,
+               (v_slide = 'crew' AND exists (SELECT 1 FROM w_p p WHERE p.ride_id = c.id AND p.partner_id = v_best_buddy)) DESC,
+               (c.route = (SELECT route FROM w_r WHERE id = v_pref)) DESC NULLS LAST,
+               coalesce((v_used->>c.id::text)::int, 0) ASC,
+               c.photo_count DESC, c.ride_date DESC
+      LIMIT 1;
+      IF v_choice IS NOT NULL THEN
+        v_backgrounds := v_backgrounds || jsonb_build_object(v_slide,
+          (SELECT strava_activity_id FROM w_r WHERE id = v_choice));
+        v_used := v_used || jsonb_build_object(v_choice::text, coalesce((v_used->>v_choice::text)::int, 0) + 1);
+      END IF;
+    END LOOP;
+  END IF;
+
+  -- ---------------- flags (audit only) ----------------
+  IF v_short THEN v_flags := v_flags || 'short_deck'::text; END IF;
+  IF cur.partners = 0 THEN v_flags := v_flags || 'no_partners'::text; END IF;
+  IF cur.watt_rides = 0 THEN v_flags := v_flags || 'no_power'::text; END IF;
+  IF coalesce((v_fitness->>'watts_estimated')::boolean, false) THEN v_flags := v_flags || 'estimated_watts'::text; END IF;
+  IF coalesce((v_yoy->>'thin_previous')::boolean, false) THEN v_flags := v_flags || 'thin_previous'::text; END IF;
+  IF cur.longest > 300000 THEN v_flags := v_flags || 'extreme_distance'::text; END IF;
+  IF exists (SELECT 1 FROM w_r WHERE user_id = p_user AND win = 'cur' AND speed > 40 / 3.6) THEN
+    v_flags := v_flags || 'extreme_speed'::text;
+  END IF;
+  IF cur.photo_rides = 0 THEN v_flags := v_flags || 'no_photos'::text; END IF;
+  IF u.display_name IS NULL OR u.display_name = 'Anonymous' THEN v_flags := v_flags || 'name_missing'::text; END IF;
+
+  RETURN jsonb_build_object(
+    'version', 1,
+    'year', meta.year,
+    'cutoff', meta.cutoff,
+    'rider', jsonb_build_object('user_id', u.id, 'name', u.name, 'avatar_url', u.avatar_url),
+    'intro', v_intro,
+    'archetype', jsonb_build_object('key', v_key, 'route', v_main, 'secondary', v_secondary,
+                   'route_rank', v_my_rank, 'route_riders', (SELECT k FROM w_route_rank WHERE user_id = p_user AND route = v_main),
+                   'route_rides', (SELECT n FROM w_route_rank WHERE user_id = p_user AND route = v_main),
+                   'ladder', v_ladder),
+    'share_of_riding', v_share,
+    'fitness', v_fitness,
+    'yoy', v_yoy,
+    'epic', v_epic,
+    'crew', v_crew,
+    'puller', v_puller,
+    'scenic', v_scenic,
+    'effect', CASE WHEN v_crew IS NOT NULL THEN v_effect END,
+    'memorable', v_memorable,
+    'podiums', v_podiums,
+    'community', (SELECT doc FROM w_comm),
+    'backgrounds', v_backgrounds,
+    'summary', v_summary,
+    'flags', to_jsonb(v_flags));
+END;
+$$;
+
+-- ------------------------------------------------------------
+-- compute_wrapped: one rider, for tests and the admin audit
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION compute_wrapped(p_user uuid, p_year int, p_cutoff date DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_cutoff date;
+BEGIN
+  v_cutoff := coalesce(p_cutoff, (SELECT cutoff FROM wrapped_years WHERE year = p_year), make_date(p_year, 11, 30));
+  PERFORM wrapped_prepare(p_year, v_cutoff);
+  RETURN wrapped_build(p_user);
+END;
+$$;
+
+-- ------------------------------------------------------------
+-- generate_wrapped: up to p_limit stale riders, returns how many remain
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION generate_wrapped(p_year int, p_limit int DEFAULT 10)
+RETURNS int
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  y record;
+  v_user uuid;
+  v_doc jsonb;
+  v_msg text;
+  v_state text;
+  v_remaining int;
+BEGIN
+  SELECT * INTO y FROM wrapped_years WHERE year = p_year;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'wrapped_years has no row for %', p_year;
+  END IF;
+  PERFORM wrapped_prepare(p_year, y.cutoff);
+
+  FOR v_user IN
+    SELECT s.user_id FROM w_stat s
+    LEFT JOIN wrapped w ON w.user_id = s.user_id AND w.year = p_year
+    WHERE s.win = 'cur' AND (w.user_id IS NULL OR w.generation < y.generation)
+    ORDER BY s.user_id
+    LIMIT greatest(p_limit, 0)
+  LOOP
+    BEGIN
+      v_doc := wrapped_build(v_user);
+      INSERT INTO wrapped (user_id, year, cutoff, data, error, generated_at, generation)
+      VALUES (v_user, p_year, y.cutoff, v_doc, NULL, now(), y.generation)
+      ON CONFLICT (user_id, year) DO UPDATE
+        SET data = EXCLUDED.data, error = NULL, cutoff = EXCLUDED.cutoff,
+            generated_at = EXCLUDED.generated_at, generation = EXCLUDED.generation;
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS v_msg = MESSAGE_TEXT, v_state = RETURNED_SQLSTATE;
+      -- Keep any earlier snapshot; mark this generation as attempted.
+      INSERT INTO wrapped (user_id, year, cutoff, data, error, generated_at, generation)
+      VALUES (v_user, p_year, y.cutoff, NULL, v_msg, now(), y.generation)
+      ON CONFLICT (user_id, year) DO UPDATE
+        SET error = EXCLUDED.error, generation = EXCLUDED.generation, generated_at = EXCLUDED.generated_at;
+      INSERT INTO app_errors (scope, message, fingerprint, context, user_id)
+      VALUES ('wrapped', left(v_msg, 2000), md5('wrapped:' || v_state || ':' || left(v_msg, 80)),
+              jsonb_build_object('year', p_year, 'sqlstate', v_state), v_user);
+    END;
+  END LOOP;
+
+  SELECT count(*) INTO v_remaining FROM w_stat s
+  LEFT JOIN wrapped w ON w.user_id = s.user_id AND w.year = p_year
+  WHERE s.win = 'cur' AND (w.user_id IS NULL OR w.generation < y.generation);
+  RETURN v_remaining;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION wrapped_prepare(int, date) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION wrapped_build(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION compute_wrapped(uuid, int, date) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION generate_wrapped(int, int) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION compute_wrapped(uuid, int, date) TO service_role;
+GRANT EXECUTE ON FUNCTION generate_wrapped(int, int) TO service_role;
+
+-- ------------------------------------------------------------
+-- Session-bound reads and writes (one RPC per server function).
+-- The Worker passes the rider id from the signed session, never from input.
+-- ------------------------------------------------------------
+
+-- Published years the rider has a snapshot for.
+CREATE OR REPLACE FUNCTION wrapped_status(p_user uuid)
+RETURNS TABLE (year int, published_at timestamptz, dismissed boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT w.year, y.published_at, w.dismissed_at IS NOT NULL
+  FROM wrapped w JOIN wrapped_years y ON y.year = w.year
+  WHERE w.user_id = p_user AND y.published_at IS NOT NULL AND w.data IS NOT NULL
+  ORDER BY w.year DESC;
+$$;
+
+-- The rider's own snapshot, only once the year is published.
+CREATE OR REPLACE FUNCTION wrapped_for_rider(p_user uuid, p_year int, p_include_unpublished boolean DEFAULT false)
+RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT w.data FROM wrapped w JOIN wrapped_years y ON y.year = w.year
+  WHERE w.user_id = p_user AND w.year = p_year
+    AND (p_include_unpublished OR y.published_at IS NOT NULL);
+$$;
+
+-- Sets dismissed_at once; returns whether a published snapshot exists.
+CREATE OR REPLACE FUNCTION dismiss_wrapped(p_user uuid, p_year int)
+RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  WITH t AS (
+    UPDATE wrapped w SET dismissed_at = coalesce(w.dismissed_at, now())
+    FROM wrapped_years y
+    WHERE y.year = w.year AND y.published_at IS NOT NULL
+      AND w.user_id = p_user AND w.year = p_year
+    RETURNING 1
+  ) SELECT exists (SELECT 1 FROM t);
+$$;
+
+-- Riders who would get a wrapped but have no up-to-date row (cheap: no prepare).
+CREATE OR REPLACE FUNCTION wrapped_stale_count(p_year int)
+RETURNS int
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT count(*)::int FROM users u
+  JOIN wrapped_years y ON y.year = p_year
+  LEFT JOIN wrapped w ON w.user_id = u.id AND w.year = p_year
+  WHERE u.deauthorized_at IS NULL
+    AND (w.user_id IS NULL OR w.generation < y.generation)
+    AND exists (SELECT 1 FROM rides r WHERE r.user_id = u.id
+                  AND r.ride_date BETWEEN make_date(p_year, 1, 1) AND y.cutoff
+                  AND r.route_category IS NOT NULL AND r.route_category <> 'other'
+                  AND NOT coalesce(r.is_hidden, false) AND NOT coalesce(r.is_private, false));
+$$;
+
+-- Admin: create/update the year (regenerate bumps generation) and run one batch.
+CREATE OR REPLACE FUNCTION admin_generate_wrapped(p_year int, p_cutoff date DEFAULT NULL,
+                                                  p_regenerate boolean DEFAULT false, p_limit int DEFAULT 10)
+RETURNS int
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  -- A year started by hand is held: the December ticks never publish it, so
+  -- an admin can generate and audit after a deploy before anyone sees it.
+  -- Publishing is then the admin's click on /wrapped-audit.
+  INSERT INTO wrapped_years (year, cutoff, hold)
+  VALUES (p_year, coalesce(p_cutoff, make_date(p_year, 11, 30)), true)
+  ON CONFLICT (year) DO UPDATE
+    SET cutoff = coalesce(p_cutoff, wrapped_years.cutoff),
+        generation = wrapped_years.generation
+          + CASE WHEN p_regenerate OR (p_cutoff IS NOT NULL AND p_cutoff <> wrapped_years.cutoff) THEN 1 ELSE 0 END;
+  RETURN generate_wrapped(p_year, p_limit);
+END;
+$$;
+
+-- Cron: p_create on 1 December makes the year's row (cutoff 30 November,
+-- not held). A year an admin started (admin_generate_wrapped) is held.
+-- Every tick: no row → 0; stale riders → one batch; none left, not held and
+-- unpublished → publish. Returns how many stale riders remain.
+CREATE OR REPLACE FUNCTION wrapped_tick(p_year int, p_create boolean DEFAULT false, p_limit int DEFAULT 10)
+RETURNS int
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_left int;
+  y record;
+BEGIN
+  IF p_create THEN
+    INSERT INTO wrapped_years (year, cutoff) VALUES (p_year, make_date(p_year, 11, 30))
+    ON CONFLICT (year) DO NOTHING;
+  END IF;
+  SELECT * INTO y FROM wrapped_years WHERE year = p_year;
+  IF NOT FOUND THEN RETURN 0; END IF;
+  v_left := wrapped_stale_count(p_year);
+  IF v_left > 0 THEN
+    v_left := generate_wrapped(p_year, p_limit);
+  END IF;
+  IF v_left = 0 AND NOT y.hold AND y.published_at IS NULL THEN
+    UPDATE wrapped_years SET published_at = now() WHERE year = p_year;
+  END IF;
+  RETURN v_left;
+END;
+$$;
+
+-- Admin audit: one compact row per rider (no full documents).
+CREATE OR REPLACE FUNCTION wrapped_audit(p_year int)
+RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'user_id', w.user_id,
+    'name', coalesce(u.display_name, 'Anonymous'),
+    'rides', (w.data->'intro'->>'rides')::int,
+    'generated_at', w.generated_at,
+    'stale', w.generation < y.generation,
+    'dismissed', w.dismissed_at IS NOT NULL,
+    'error', w.error,
+    'archetype', w.data->'archetype'->>'key',
+    'flags', coalesce(w.data->'flags', '[]'),
+    'slides_present', CASE WHEN w.data IS NULL THEN '[]'::jsonb ELSE
+      to_jsonb(array_remove(ARRAY[
+        'intro', 'archetype',
+        CASE WHEN NOT (w.data->'summary'->>'short')::boolean AND jsonb_typeof(w.data->'fitness') = 'object' THEN 'fitness' END,
+        CASE WHEN NOT (w.data->'summary'->>'short')::boolean AND jsonb_typeof(w.data->'yoy') = 'object' THEN 'yoy' END,
+        CASE WHEN NOT (w.data->'summary'->>'short')::boolean AND jsonb_typeof(w.data->'epic') = 'object' THEN 'epic' END,
+        CASE WHEN jsonb_typeof(w.data->'crew') = 'object' THEN 'crew' END,
+        CASE WHEN NOT (w.data->'summary'->>'short')::boolean AND jsonb_typeof(w.data->'memorable') = 'object' THEN 'memorable' END,
+        CASE WHEN NOT (w.data->'summary'->>'short')::boolean AND jsonb_array_length(w.data->'podiums') > 0 THEN 'podiums' END,
+        'community', 'summary'], NULL)) END)
+    ORDER BY (w.data->'intro'->>'rides')::int DESC NULLS LAST, u.display_name), '[]')
+  FROM wrapped w
+  JOIN wrapped_years y ON y.year = w.year
+  JOIN users u ON u.id = w.user_id
+  WHERE w.year = p_year;
+$$;
+
+DO $$
+DECLARE f text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY['wrapped_status(uuid)', 'wrapped_for_rider(uuid, int, boolean)',
+    'dismiss_wrapped(uuid, int)', 'wrapped_stale_count(int)',
+    'admin_generate_wrapped(int, date, boolean, int)', 'wrapped_tick(int, boolean, int)',
+    'wrapped_audit(int)'] LOOP
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, anon, authenticated', f);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f);
+  END LOOP;
+END $$;

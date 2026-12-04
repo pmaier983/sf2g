@@ -1,0 +1,96 @@
+/**
+ * SF2G Wrapped server functions (docs/wrapped/PLAN.md §4, Phase 3).
+ *
+ * Thin createServerFn wrappers: the logic is in ./wrapped-impl.ts, loaded
+ * only inside handlers so it never reaches the client bundle. Rider functions
+ * take the rider id from the signed session, never from input. Admin
+ * functions start with `await assertAdmin()`.
+ */
+import { createServerFn } from "@tanstack/react-start";
+import { assertAdmin } from "../lib/admin";
+
+const impl = () => import("./wrapped-impl");
+
+function yearOf(input: unknown): number {
+  const y = Number((input as { year?: unknown } | null)?.year);
+  if (!Number.isInteger(y) || y < 2015 || y > 2100) {
+    throw new Error("year must be an integer year");
+  }
+  return y;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// --- Rider (session-bound) ---------------------------------------------------
+
+export const fetchMyWrappedStatus = createServerFn({ method: "GET" }).handler(
+  async () => (await impl()).fetchMyWrappedStatusImpl(),
+);
+
+export const fetchMyWrapped = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
+  .handler(async ({ data }) => (await impl()).fetchMyWrappedImpl(data));
+
+export const dismissWrapped = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
+  .handler(async ({ data }) => (await impl()).dismissWrappedImpl(data));
+
+export const fetchMyWrappedPhotos = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
+  .handler(async ({ data }) => (await impl()).fetchMyWrappedPhotosImpl(data));
+
+export const fetchWrappedPhotoBytes = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => {
+    const id = Number(
+      (input as { strava_activity_id?: unknown }).strava_activity_id,
+    );
+    if (!Number.isSafeInteger(id) || id <= 0)
+      throw new Error("bad activity id");
+    return { year: yearOf(input), strava_activity_id: id };
+  })
+  .handler(async ({ data }) => (await impl()).fetchWrappedPhotoBytesImpl(data));
+
+// --- Admin -------------------------------------------------------------------
+
+export const generateWrapped = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => input)
+  .handler(async ({ data }) => {
+    await assertAdmin();
+    const m = await impl();
+    return m.generateWrappedImpl(m.validateGenerate(data));
+  });
+
+export const publishWrapped = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => ({
+    year: yearOf(input),
+    published: (input as { published?: unknown }).published === true,
+  }))
+  .handler(async ({ data }) => {
+    await assertAdmin();
+    return (await impl()).publishWrappedImpl(data);
+  });
+
+export const fetchWrappedYears = createServerFn({ method: "GET" }).handler(
+  async () => {
+    await assertAdmin();
+    return (await impl()).fetchWrappedYearsImpl();
+  },
+);
+
+export const fetchWrappedAudit = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
+  .handler(async ({ data }) => {
+    await assertAdmin();
+    return (await impl()).fetchWrappedAuditImpl(data);
+  });
+
+export const fetchWrappedForRider = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => {
+    const userId = String((input as { userId?: unknown }).userId ?? "");
+    if (!UUID.test(userId)) throw new Error("userId must be a uuid");
+    return { year: yearOf(input), userId };
+  })
+  .handler(async ({ data }) => {
+    await assertAdmin();
+    return (await impl()).fetchWrappedForRiderImpl(data);
+  });

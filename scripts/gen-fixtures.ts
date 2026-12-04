@@ -964,7 +964,31 @@ const rideCols = `id, user_id, strava_activity_id, name, ride_date, start_date, 
   average_speed_mps, max_speed_mps, start_latlng, end_latlng, summary_polyline,
   is_commute, is_private, destination_company, tailwind_component_ms,
   average_watts, max_watts, average_heartrate, max_heartrate, kilojoules,
-  has_power_meter, has_heartrate, is_hidden, created_at, segment_efforts_fetched_at`;
+  has_power_meter, has_heartrate, is_hidden, created_at, segment_efforts_fetched_at,
+  kudos_count, comment_count, photo_count, athlete_count, pr_count, achievement_count,
+  device_watts`;
+
+/**
+ * Social and achievement counts (migration 057), derived from the ride's
+ * sequence number instead of the PRNG so adding them changed no other value.
+ * Every 11th ride has none, like a ride synced before the columns existed.
+ * Ben's watts are Strava estimates (device_watts false); everyone else's are
+ * measured.
+ */
+function socialFields(r: Ride): string[] {
+  const seq = r.stravaId - 9_000_000_000;
+  const synced = seq % 11 !== 0;
+  const n = (x: number) => (synced ? String(x) : "NULL");
+  return [
+    n((seq * 7) % 23),
+    n((seq * 3) % 5),
+    n(seq % 6 === 0 ? 2 : 0),
+    n(1 + (seq % 3)),
+    n(seq % 9 === 0 ? 1 : 0),
+    n((seq * 5) % 7),
+    r.watts === null ? "NULL" : r.user === 2 ? "FALSE" : "TRUE",
+  ];
+}
 
 // Every fixture ride counts as fetched, so the seed queues no segment jobs.
 for (let i = 0; i < rides.length; i += 100) {
@@ -1008,6 +1032,7 @@ for (let i = 0; i < rides.length; i += 100) {
             q(r.hidden),
             q(new Date(r.start.getTime() + 6 * 3600_000).toISOString()),
             q(FIXTURE_NOW),
+            ...socialFields(r),
           ].join(", ")})`,
       )
       .join(",\n") + ";\n\n";

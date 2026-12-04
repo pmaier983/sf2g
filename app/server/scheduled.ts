@@ -2,7 +2,8 @@
  * One Cron Trigger tick (every 5 minutes, see wrangler.jsonc):
  * 1. queue an incremental sync for riders not synced in 12 hours (cheap),
  * 2. queue KOM refreshes for corridor segments not refreshed in 7 days,
- * 3. drain the sync queue within this invocation's subrequest budget.
+ * 3. in December, continue SF2G Wrapped generation (one RPC),
+ * 4. drain the sync queue within this invocation's subrequest budget.
  * Webhook jobs are claimed first, so a new ride usually lands within one tick.
  *
  * Failures are recorded in `app_errors` (report-error.ts): a tick that can't
@@ -19,6 +20,7 @@ import {
   type DrainResult,
 } from "./sync-drain";
 import { reportError } from "./report-error";
+import { runWrappedTick } from "./wrapped-impl";
 
 /** At most this many job failures are recorded per tick (one insert each). */
 export const JOB_ERRORS_REPORTED_PER_TICK = 2;
@@ -69,6 +71,13 @@ export async function runScheduledTick(cron = "manual"): Promise<DrainResult> {
         new Error(`enqueue_due_segment_xoms: ${xomsError.message}`),
         { cron },
       );
+    }
+    // December only (LA): continue generating SF2G Wrapped, then publish.
+    // One RPC that returns 0 once the year is done; nothing the rest of the year.
+    try {
+      await runWrappedTick({ create: false });
+    } catch (err) {
+      await reportError("wrapped", err, { cron });
     }
     const drain = await drainSyncJobs(defaultDrainDeps(count));
     await reportJobFailures(drain);

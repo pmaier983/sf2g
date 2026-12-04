@@ -1,0 +1,250 @@
+/**
+ * SF2G Wrapped modal (docs/wrapped/PLAN.md Phase 4), mounted once in
+ * __root.tsx.
+ *
+ * Auto-opens once per published year for a logged-in rider, within 31 days
+ * of publishing, unless dismissed. Closing by any means records the dismissal
+ * server-side, so it never auto-opens again on any device. The rider's own
+ * profile has a per-year button (event `sf2g:open-wrapped`) that reopens it.
+ */
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { currentUserQueryOptions } from "../../queries/user";
+import {
+  myWrappedPhotosQueryOptions,
+  myWrappedQueryOptions,
+  myWrappedStatusQueryOptions,
+} from "../../queries/wrapped";
+import { shouldAutoOpen, type SlideKey } from "../../lib/wrapped";
+import { COPY } from "../../lib/wrapped-copy";
+import { trackEvent } from "../../lib/analytics";
+import { WrappedDeck } from "./WrappedDeck";
+import { browserShareEnv, deliverShare, renderSlidePng } from "./share";
+
+export const OPEN_WRAPPED_EVENT = "sf2g:open-wrapped";
+
+export function openWrapped(year: number) {
+  window.dispatchEvent(
+    new CustomEvent(OPEN_WRAPPED_EVENT, { detail: { year } }),
+  );
+}
+
+/** Native <dialog> shell shared by the rider modal and the admin audit. */
+export function WrappedDialog({
+  open,
+  onClose,
+  label,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  label: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) {
+      if (typeof d.showModal === "function") d.showModal();
+      else d.setAttribute("open", "");
+    } else if (!open && d.open) {
+      if (typeof d.close === "function") d.close();
+      else d.removeAttribute("open");
+    }
+  }, [open]);
+  if (!open) return null;
+  return (
+    <dialog
+      ref={ref}
+      className="wr-dialog"
+      aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+    >
+      <button
+        type="button"
+        className="wr-close"
+        onClick={onClose}
+        aria-label="Close SF2G Wrapped"
+      >
+        ✕
+      </button>
+      {children}
+    </dialog>
+  );
+}
+
+type OpenState = { year: number; source: "auto" | "button" } | null;
+
+export function WrappedModal() {
+  const qc = useQueryClient();
+  const [mounted, setMounted] = useState(false);
+  const [open, setOpen] = useState<OpenState>(null);
+  const autoChecked = useRef(false);
+  const { data: user } = useQuery({
+    ...currentUserQueryOptions(),
+    enabled: mounted,
+  });
+  const { data: status } = useQuery({
+    ...myWrappedStatusQueryOptions(),
+    enabled: mounted && !!user,
+  });
+  const year = open?.year ?? 0;
+  const { data } = useQuery({
+    ...myWrappedQueryOptions(year),
+    enabled: !!open,
+  });
+  const { data: photoList } = useQuery({
+    ...myWrappedPhotosQueryOptions(year),
+    enabled: !!open && !!data,
+  });
+  const photos = useMemo(
+    () => new Map((photoList ?? []).map((p) => [p.strava_activity_id, p.urls])),
+    [photoList],
+  );
+
+  useEffect(() => setMounted(true), []);
+
+  // Auto-open once per page load when a published, undismissed year is fresh.
+  useEffect(() => {
+    if (!status || autoChecked.current) return;
+    autoChecked.current = true;
+    const due = shouldAutoOpen(status, new Date());
+    if (due) setOpen({ year: due.year, source: "auto" });
+  }, [status]);
+
+  // Profile button / DevTools.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const y = Number((e as CustomEvent<{ year?: number }>).detail?.year);
+      if (Number.isInteger(y)) setOpen({ year: y, source: "button" });
+    };
+    window.addEventListener(OPEN_WRAPPED_EVENT, handler);
+    return () => window.removeEventListener(OPEN_WRAPPED_EVENT, handler);
+  }, []);
+
+  useEffect(() => {
+    if (open && data)
+      trackEvent("wrapped_opened", { year: open.year, source: open.source });
+  }, [open, data]);
+
+  const dismiss = useMutation({
+    mutationFn: async (y: number) => {
+      const { dismissWrapped } = await import("../../server/wrapped");
+      return dismissWrapped({ data: { year: y } });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["wrappedStatus"] }),
+  });
+
+  const close = useCallback(() => {
+    if (!open) return;
+    const already = status?.find((s) => s.year === open.year)?.dismissed;
+    if (!already) dismiss.mutate(open.year);
+    trackEvent("wrapped_dismissed", { year: open.year, source: open.source });
+    setOpen(null);
+  }, [open, status, dismiss]);
+
+  const [sharing, setSharing] = useState(false);
+  const share = useCallback(
+    async (key: SlideKey, card: HTMLElement) => {
+      if (!data) return;
+      setSharing(true);
+      try {
+        await inlinePhotoForShare(card, data.year, data.backgrounds[key]);
+        const blob = await renderSlidePng(card);
+        const method = await deliverShare(
+          blob,
+          `sf2g-wrapped-${data.year}-${key}.png`,
+          COPY.shareText(data.year),
+          browserShareEnv(),
+        );
+        if (method === "download") {
+          const { toast } = await import("../Toast");
+          toast.success("Image saved. Link to sf2ging.com copied.");
+        }
+        trackEvent("wrapped_shared", { year: data.year, slide: key, method });
+      } catch {
+        const { toast } = await import("../Toast");
+        toast.error("Couldn't make the image. Try a screenshot instead.");
+        trackEvent("wrapped_shared", {
+          year: data.year,
+          slide: key,
+          method: "failed",
+        });
+      } finally {
+        setSharing(false);
+      }
+    },
+    [data],
+  );
+
+  if (!mounted || !open) return null;
+  return (
+    <WrappedDialog
+      open={!!open}
+      onClose={close}
+      label={`SF2G Wrapped ${open.year}`}
+    >
+      {data ? (
+        <WrappedDeck
+          data={data}
+          photos={photos}
+          onSlideView={(key, index) =>
+            trackEvent("wrapped_slide_viewed", {
+              year: open.year,
+              slide: key,
+              index,
+            })
+          }
+          onComplete={() =>
+            trackEvent("wrapped_completed", { year: open.year })
+          }
+          onShare={share}
+          sharing={sharing}
+        />
+      ) : (
+        <div className="wr-loading">Loading your year…</div>
+      )}
+    </WrappedDialog>
+  );
+}
+
+/**
+ * Swap the slide's Strava photo for a same-origin data URL before rendering
+ * the PNG (a canvas cannot export a cross-origin image without CORS).
+ */
+async function inlinePhotoForShare(
+  card: HTMLElement,
+  year: number,
+  activityId?: number,
+) {
+  const img = card.querySelector<HTMLImageElement>(".wr-bg__photo");
+  if (!img || activityId == null || img.src.startsWith("data:")) return;
+  try {
+    const { fetchWrappedPhotoBytes } = await import("../../server/wrapped");
+    const dataUrl = await fetchWrappedPhotoBytes({
+      data: { year, strava_activity_id: activityId },
+    });
+    if (dataUrl) {
+      img.src = dataUrl;
+      await img.decode().catch(() => undefined);
+    } else {
+      img.style.display = "none";
+    }
+  } catch {
+    img.style.display = "none";
+  }
+}

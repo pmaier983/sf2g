@@ -297,14 +297,14 @@ isOneToOne: true
                   ]
                 },"rides": {
                   Row: {
-                    "average_heartrate": number | null,"average_speed_mps": number | null,"average_watts": number | null,"classification_confidence": number | null,"classification_method": string | null,"commute_direction": string | null,"created_at": string,"crosswind_component_ms": number | null,"destination_company": string | null,"destination_distance_meters": number | null,"destination_office": string | null,"distance_meters": number | null,"elapsed_time_seconds": number | null,"elevation_gain_meters": number | null,"end_latlng": Json | null,"has_heartrate": boolean | null,"has_power_meter": boolean | null,"id": string,"is_commute": boolean | null,"is_hidden": boolean | null,"is_ppr_dawn": boolean,"is_private": boolean | null,"kilojoules": number | null,"max_heartrate": number | null,"max_speed_mps": number | null,"max_watts": number | null,"moving_time_seconds": number | null,"name": string | null,"ride_bearing_deg": number | null,"ride_date": string,"route_category": string | null,"segment_efforts_fetched_at": string | null,"start_date": string,"start_latlng": Json | null,"strava_activity_id": number,"strava_raw": Json | null,"suffer_score": number | null,"summary_polyline": string | null,"tailwind_component_ms": number | null,"timezone": string | null,"user_id": string,"wind_data_source": string | null,"wind_direction_deg": number | null,"wind_gust_ms": number | null,"wind_speed_ms": number | null
+                    "achievement_count": number | null,"athlete_count": number | null,"average_heartrate": number | null,"average_speed_mps": number | null,"average_watts": number | null,"classification_confidence": number | null,"classification_method": string | null,"comment_count": number | null,"commute_direction": string | null,"created_at": string,"crosswind_component_ms": number | null,"destination_company": string | null,"destination_distance_meters": number | null,"destination_office": string | null,"device_watts": boolean | null,"distance_meters": number | null,"elapsed_time_seconds": number | null,"elevation_gain_meters": number | null,"end_latlng": Json | null,"has_heartrate": boolean | null,"has_power_meter": boolean | null,"id": string,"is_commute": boolean | null,"is_hidden": boolean | null,"is_ppr_dawn": boolean,"is_private": boolean | null,"kilojoules": number | null,"kudos_count": number | null,"max_heartrate": number | null,"max_speed_mps": number | null,"max_watts": number | null,"moving_time_seconds": number | null,"name": string | null,"photo_count": number | null,"pr_count": number | null,"ride_bearing_deg": number | null,"ride_date": string,"route_category": string | null,"segment_efforts_fetched_at": string | null,"start_date": string,"start_latlng": Json | null,"strava_activity_id": number,"strava_raw": Json | null,"suffer_score": number | null,"summary_polyline": string | null,"tailwind_component_ms": number | null,"timezone": string | null,"user_id": string,"wind_data_source": string | null,"wind_direction_deg": number | null,"wind_gust_ms": number | null,"wind_speed_ms": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "average_heartrate"?: number | null,"average_speed_mps"?: number | null,"average_watts"?: number | null,"classification_confidence"?: number | null,"classification_method"?: string | null,"commute_direction"?: never,"created_at"?: string,"crosswind_component_ms"?: number | null,"destination_company"?: string | null,"destination_distance_meters"?: number | null,"destination_office"?: string | null,"distance_meters"?: number | null,"elapsed_time_seconds"?: number | null,"elevation_gain_meters"?: number | null,"end_latlng"?: Json | null,"has_heartrate"?: boolean | null,"has_power_meter"?: boolean | null,"id"?: string,"is_commute"?: boolean | null,"is_hidden"?: boolean | null,"is_ppr_dawn"?: boolean,"is_private"?: boolean | null,"kilojoules"?: number | null,"max_heartrate"?: number | null,"max_speed_mps"?: number | null,"max_watts"?: number | null,"moving_time_seconds"?: number | null,"name"?: string | null,"ride_bearing_deg"?: number | null,"ride_date": string,"route_category"?: string | null,"segment_efforts_fetched_at"?: string | null,"start_date": string,"start_latlng"?: Json | null,"strava_activity_id": number,"strava_raw"?: Json | null,"suffer_score"?: number | null,"summary_polyline"?: string | null,"tailwind_component_ms"?: number | null,"timezone"?: string | null,"user_id": string,"wind_data_source"?: string | null,"wind_direction_deg"?: number | null,"wind_gust_ms"?: number | null,"wind_speed_ms"?: number | null
+                    "achievement_count"?: number | null,"athlete_count"?: number | null,"average_heartrate"?: number | null,"average_speed_mps"?: number | null,"average_watts"?: number | null,"classification_confidence"?: number | null,"classification_method"?: string | null,"comment_count"?: number | null,"commute_direction"?: never,"created_at"?: string,"crosswind_component_ms"?: number | null,"destination_company"?: string | null,"destination_distance_meters"?: number | null,"destination_office"?: string | null,"device_watts"?: boolean | null,"distance_meters"?: number | null,"elapsed_time_seconds"?: number | null,"elevation_gain_meters"?: number | null,"end_latlng"?: Json | null,"has_heartrate"?: boolean | null,"has_power_meter"?: boolean | null,"id"?: string,"is_commute"?: boolean | null,"is_hidden"?: boolean | null,"is_ppr_dawn"?: boolean,"is_private"?: boolean | null,"kilojoules"?: number | null,"kudos_count"?: number | null,"max_heartrate"?: number | null,"max_speed_mps"?: number | null,"max_watts"?: number | null,"moving_time_seconds"?: number | null,"name"?: string | null,"photo_count"?: number | null,"pr_count"?: number | null,"ride_bearing_deg"?: number | null,"ride_date": string,"route_category"?: string | null,"segment_efforts_fetched_at"?: string | null,"start_date": string,"start_latlng"?: Json | null,"strava_activity_id": number,"strava_raw"?: Json | null,"suffer_score"?: number | null,"summary_polyline"?: string | null,"tailwind_component_ms"?: number | null,"timezone"?: string | null,"user_id": string,"wind_data_source"?: string | null,"wind_direction_deg"?: number | null,"wind_gust_ms"?: number | null,"wind_speed_ms"?: number | null
                   }
                   Update: {
-                    "average_heartrate"?: number | null,"average_speed_mps"?: number | null,"average_watts"?: number | null,"classification_confidence"?: number | null,"classification_method"?: string | null,"commute_direction"?: never,"created_at"?: string,"crosswind_component_ms"?: number | null,"destination_company"?: string | null,"destination_distance_meters"?: number | null,"destination_office"?: string | null,"distance_meters"?: number | null,"elapsed_time_seconds"?: number | null,"elevation_gain_meters"?: number | null,"end_latlng"?: Json | null,"has_heartrate"?: boolean | null,"has_power_meter"?: boolean | null,"id"?: string,"is_commute"?: boolean | null,"is_hidden"?: boolean | null,"is_ppr_dawn"?: boolean,"is_private"?: boolean | null,"kilojoules"?: number | null,"max_heartrate"?: number | null,"max_speed_mps"?: number | null,"max_watts"?: number | null,"moving_time_seconds"?: number | null,"name"?: string | null,"ride_bearing_deg"?: number | null,"ride_date"?: string,"route_category"?: string | null,"segment_efforts_fetched_at"?: string | null,"start_date"?: string,"start_latlng"?: Json | null,"strava_activity_id"?: number,"strava_raw"?: Json | null,"suffer_score"?: number | null,"summary_polyline"?: string | null,"tailwind_component_ms"?: number | null,"timezone"?: string | null,"user_id"?: string,"wind_data_source"?: string | null,"wind_direction_deg"?: number | null,"wind_gust_ms"?: number | null,"wind_speed_ms"?: number | null
+                    "achievement_count"?: number | null,"athlete_count"?: number | null,"average_heartrate"?: number | null,"average_speed_mps"?: number | null,"average_watts"?: number | null,"classification_confidence"?: number | null,"classification_method"?: string | null,"comment_count"?: number | null,"commute_direction"?: never,"created_at"?: string,"crosswind_component_ms"?: number | null,"destination_company"?: string | null,"destination_distance_meters"?: number | null,"destination_office"?: string | null,"device_watts"?: boolean | null,"distance_meters"?: number | null,"elapsed_time_seconds"?: number | null,"elevation_gain_meters"?: number | null,"end_latlng"?: Json | null,"has_heartrate"?: boolean | null,"has_power_meter"?: boolean | null,"id"?: string,"is_commute"?: boolean | null,"is_hidden"?: boolean | null,"is_ppr_dawn"?: boolean,"is_private"?: boolean | null,"kilojoules"?: number | null,"kudos_count"?: number | null,"max_heartrate"?: number | null,"max_speed_mps"?: number | null,"max_watts"?: number | null,"moving_time_seconds"?: number | null,"name"?: string | null,"photo_count"?: number | null,"pr_count"?: number | null,"ride_bearing_deg"?: number | null,"ride_date"?: string,"route_category"?: string | null,"segment_efforts_fetched_at"?: string | null,"start_date"?: string,"start_latlng"?: Json | null,"strava_activity_id"?: number,"strava_raw"?: Json | null,"suffer_score"?: number | null,"summary_polyline"?: string | null,"tailwind_component_ms"?: number | null,"timezone"?: string | null,"user_id"?: string,"wind_data_source"?: string | null,"wind_direction_deg"?: number | null,"wind_gust_ms"?: number | null,"wind_speed_ms"?: number | null
                   }
                   Relationships: [
                     {
@@ -455,6 +455,40 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"wrapped": {
+                  Row: {
+                    "cutoff": string,"data": Json | null,"dismissed_at": string | null,"error": string | null,"generated_at": string,"generation": number,"user_id": string,"year": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cutoff": string,"data"?: Json | null,"dismissed_at"?: string | null,"error"?: string | null,"generated_at"?: string,"generation": number,"user_id": string,"year": number
+                  }
+                  Update: {
+                    "cutoff"?: string,"data"?: Json | null,"dismissed_at"?: string | null,"error"?: string | null,"generated_at"?: string,"generation"?: number,"user_id"?: string,"year"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wrapped_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"wrapped_years": {
+                  Row: {
+                    "cutoff": string,"generation": number,"hold": boolean,"published_at": string | null,"year": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cutoff": string,"generation"?: number,"hold"?: boolean,"published_at"?: string | null,"year": number
+                  }
+                  Update: {
+                    "cutoff"?: string,"generation"?: number,"hold"?: boolean,"published_at"?: string | null,"year"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -576,6 +610,37 @@ isOneToOne: false
                            },
 "batch_update_segment_corridors":
 { Args: { "p_rows": Json }; Returns: number
+                           },
+"admin_generate_wrapped":
+{ Args: { "p_cutoff"?: string; "p_limit"?: number; "p_regenerate"?: boolean; "p_year": number }; Returns: number
+                           },
+"dismiss_wrapped":
+{ Args: { "p_user": string; "p_year": number }; Returns: boolean
+                           },
+"wrapped_audit":
+{ Args: { "p_year": number }; Returns: Json
+                           },
+"wrapped_for_rider":
+{ Args: { "p_include_unpublished"?: boolean; "p_user": string; "p_year": number }; Returns: Json
+                           },
+"wrapped_stale_count":
+{ Args: { "p_year": number }; Returns: number
+                           },
+"wrapped_status":
+{ Args: { "p_user": string }; Returns: {
+              "dismissed": boolean,
+"published_at": string,
+"year": number
+            }[]
+                           },
+"wrapped_tick":
+{ Args: { "p_create"?: boolean; "p_limit"?: number; "p_year": number }; Returns: number
+                           },
+"compute_wrapped":
+{ Args: { "p_cutoff"?: string; "p_user": string; "p_year": number }; Returns: Json
+                           },
+"generate_wrapped":
+{ Args: { "p_limit"?: number; "p_year": number }; Returns: number
                            },
 "claim_sync_jobs":
 { Args: { "n": number }; Returns: {
@@ -709,17 +774,21 @@ isOneToOne: false
                            },
 "sf2g_filtered_rides":
 { Args: { "q": Json }; Returns: {
+              "achievement_count": number | null,
+"athlete_count": number | null,
               "average_heartrate": number | null,
 "average_speed_mps": number | null,
 "average_watts": number | null,
 "classification_confidence": number | null,
 "classification_method": string | null,
+"comment_count": number | null,
 "commute_direction": string | null,
 "created_at": string,
 "crosswind_component_ms": number | null,
 "destination_company": string | null,
 "destination_distance_meters": number | null,
 "destination_office": string | null,
+"device_watts": boolean | null,
 "distance_meters": number | null,
 "elapsed_time_seconds": number | null,
 "elevation_gain_meters": number | null,
@@ -732,11 +801,14 @@ isOneToOne: false
 "is_ppr_dawn": boolean,
 "is_private": boolean | null,
 "kilojoules": number | null,
+"kudos_count": number | null,
 "max_heartrate": number | null,
 "max_speed_mps": number | null,
 "max_watts": number | null,
 "moving_time_seconds": number | null,
 "name": string | null,
+"photo_count": number | null,
+"pr_count": number | null,
 "ride_bearing_deg": number | null,
 "ride_date": string,
 "route_category": string | null,

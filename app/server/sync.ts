@@ -132,6 +132,16 @@ export function activityToRideInsert(
     max_heartrate: activity.max_heartrate ?? null,
     has_heartrate: !!activity.has_heartrate,
     suffer_score: activity.suffer_score ?? null,
+    // Measured (true) vs Strava-estimated (false) power. has_power_meter above
+    // is true for both, so anything ranking riders by watts should use this.
+    device_watts: activity.device_watts ?? null,
+    // Counts as of this sync; kudos and comments keep arriving afterwards.
+    kudos_count: activity.kudos_count ?? null,
+    comment_count: activity.comment_count ?? null,
+    photo_count: activity.total_photo_count ?? null,
+    athlete_count: activity.athlete_count ?? null,
+    pr_count: activity.pr_count ?? null,
+    achievement_count: activity.achievement_count ?? null,
     // Note: strava_raw column intentionally omitted — Strava API TOS prohibits
     // persistent caching of full raw API responses. The column is kept in the DB
     // for backward compat but no longer receives new data.

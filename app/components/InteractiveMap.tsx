@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tileOptions, tileUrl } from "../lib/map-tiles";
 import type L from "leaflet";
+import { COMPANY_ICON_SVGS } from "../lib/company-icons";
 import {
   ROUTE_GATEWAYS,
   GATEWAY_RADIUS_METERS,
@@ -84,20 +85,6 @@ function createCircleIcon(LLib: typeof L, color: string, size = 14): L.DivIcon {
     iconAnchor: [size / 2, size / 2],
   });
 }
-
-/**
- * Company logo SVG paths (simple, recognisable glyphs).
- * Rendered inside a 24×24 white circle with the company brand color bg.
- */
-const COMPANY_ICON_SVGS: Record<DestinationCompany, string> = {
-  netflix: `<text x="12" y="17" font-family="Arial,sans-serif" font-weight="900" font-size="16" fill="white" text-anchor="middle">N</text>`,
-  google: `<text x="12" y="17" font-family="Arial,sans-serif" font-weight="900" font-size="16" fill="white" text-anchor="middle">G</text>`,
-  apple: `<text x="12" y="17" font-family="Arial,sans-serif" font-size="16" fill="white" text-anchor="middle">&#xf8ff;</text>`,
-  meta: `<text x="12" y="17" font-family="Arial,sans-serif" font-weight="900" font-size="14" fill="white" text-anchor="middle">M</text>`,
-  nvidia: `<text x="12" y="17" font-family="Arial,sans-serif" font-weight="900" font-size="12" fill="white" text-anchor="middle">NV</text>`,
-  stanford: `<text x="12" y="17" font-family="Arial,sans-serif" font-weight="900" font-size="16" fill="white" text-anchor="middle">S</text>`,
-  tesla: `<text x="12" y="17" font-family="Arial,sans-serif" font-weight="900" font-size="16" fill="white" text-anchor="middle">T</text>`,
-};
 
 function createCompanyIcon(
   LLib: typeof L,

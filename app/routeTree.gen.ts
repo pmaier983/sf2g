@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as WrappedAuditRouteImport } from './routes/wrapped-audit'
 import { Route as ShouldISf2gRouteImport } from './routes/should-i-sf2g'
 import { Route as SegmentsRouteImport } from './routes/segments'
 import { Route as RoutesRouteImport } from './routes/routes'
@@ -25,6 +26,11 @@ import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as ApiWebhookRouteImport } from './routes/api/webhook'
 import { Route as ApiCronRouteImport } from './routes/api/cron'
 
+const WrappedAuditRoute = WrappedAuditRouteImport.update({
+  id: '/wrapped-audit',
+  path: '/wrapped-audit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShouldISf2gRoute = ShouldISf2gRouteImport.update({
   id: '/should-i-sf2g',
   path: '/should-i-sf2g',
@@ -111,6 +117,7 @@ export interface FileRoutesByFullPath {
   '/routes': typeof RoutesRoute
   '/segments': typeof SegmentsRoute
   '/should-i-sf2g': typeof ShouldISf2gRoute
+  '/wrapped-audit': typeof WrappedAuditRoute
   '/api/cron': typeof ApiCronRoute
   '/api/webhook': typeof ApiWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -128,6 +135,7 @@ export interface FileRoutesByTo {
   '/routes': typeof RoutesRoute
   '/segments': typeof SegmentsRoute
   '/should-i-sf2g': typeof ShouldISf2gRoute
+  '/wrapped-audit': typeof WrappedAuditRoute
   '/api/cron': typeof ApiCronRoute
   '/api/webhook': typeof ApiWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -146,6 +154,7 @@ export interface FileRoutesById {
   '/routes': typeof RoutesRoute
   '/segments': typeof SegmentsRoute
   '/should-i-sf2g': typeof ShouldISf2gRoute
+  '/wrapped-audit': typeof WrappedAuditRoute
   '/api/cron': typeof ApiCronRoute
   '/api/webhook': typeof ApiWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -165,6 +174,7 @@ export interface FileRouteTypes {
     | '/routes'
     | '/segments'
     | '/should-i-sf2g'
+    | '/wrapped-audit'
     | '/api/cron'
     | '/api/webhook'
     | '/auth/callback'
@@ -182,6 +192,7 @@ export interface FileRouteTypes {
     | '/routes'
     | '/segments'
     | '/should-i-sf2g'
+    | '/wrapped-audit'
     | '/api/cron'
     | '/api/webhook'
     | '/auth/callback'
@@ -199,6 +210,7 @@ export interface FileRouteTypes {
     | '/routes'
     | '/segments'
     | '/should-i-sf2g'
+    | '/wrapped-audit'
     | '/api/cron'
     | '/api/webhook'
     | '/auth/callback'
@@ -217,6 +229,7 @@ export interface RootRouteChildren {
   RoutesRoute: typeof RoutesRoute
   SegmentsRoute: typeof SegmentsRoute
   ShouldISf2gRoute: typeof ShouldISf2gRoute
+  WrappedAuditRoute: typeof WrappedAuditRoute
   ApiCronRoute: typeof ApiCronRoute
   ApiWebhookRoute: typeof ApiWebhookRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
@@ -227,6 +240,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/wrapped-audit': {
+      id: '/wrapped-audit'
+      path: '/wrapped-audit'
+      fullPath: '/wrapped-audit'
+      preLoaderRoute: typeof WrappedAuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/should-i-sf2g': {
       id: '/should-i-sf2g'
       path: '/should-i-sf2g'
@@ -345,6 +365,7 @@ const rootRouteChildren: RootRouteChildren = {
   RoutesRoute: RoutesRoute,
   SegmentsRoute: SegmentsRoute,
   ShouldISf2gRoute: ShouldISf2gRoute,
+  WrappedAuditRoute: WrappedAuditRoute,
   ApiCronRoute: ApiCronRoute,
   ApiWebhookRoute: ApiWebhookRoute,
   AuthCallbackRoute: AuthCallbackRoute,

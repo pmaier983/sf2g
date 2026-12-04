@@ -66,6 +66,17 @@ export interface StravaActivitySummary {
   average_heartrate?: number;
   max_heartrate?: number;
   suffer_score?: number;
+  /** true = a real power meter; false = Strava's estimate from speed and weight */
+  device_watts?: boolean;
+  // Social and achievement counts (as of the moment of the sync)
+  kudos_count?: number;
+  comment_count?: number;
+  /** Strava + Instagram photos; `photo_count` alone is Instagram only */
+  total_photo_count?: number;
+  /** Athletes Strava grouped on this activity, the rider included */
+  athlete_count?: number;
+  pr_count?: number;
+  achievement_count?: number;
 }
 
 /** The segment summary embedded in every segment effort. */
