@@ -154,10 +154,27 @@ try {
     "--no-seed",
   ]);
 
-  // 4. Load, with triggers off so ride/segment triggers do not refire
+  // 4. Load, with triggers off so ride/segment triggers do not refire.
+  // Empty the public tables first: some migrations leave rows behind (051
+  // queues a refresh_views job as sync_jobs id 1), and the dump's rows would
+  // collide with them. Tables owned by extensions are left alone.
   step("Loading the data into the local database");
   localSql(
-    `SET session_replication_role = replica;\n${readFileSync(dumpPath, "utf8")}\nSET session_replication_role = DEFAULT;\n`,
+    `DO $$
+DECLARE t text;
+BEGIN
+  SELECT string_agg(format('%I.%I', c.relnamespace::regnamespace, c.relname), ', ')
+    INTO t
+    FROM pg_class c
+   WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+     AND NOT EXISTS (SELECT 1 FROM pg_depend d
+                      WHERE d.classid = 'pg_class'::regclass
+                        AND d.objid = c.oid AND d.deptype = 'e');
+  IF t IS NOT NULL THEN
+    EXECUTE 'TRUNCATE ' || t || ' RESTART IDENTITY CASCADE';
+  END IF;
+END $$;
+SET session_replication_role = replica;\n${readFileSync(dumpPath, "utf8")}\nSET session_replication_role = DEFAULT;\n`,
   );
 
   // 5. Never keep riders' real tokens on a laptop
