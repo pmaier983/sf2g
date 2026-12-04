@@ -6,7 +6,7 @@
  * Rider functions take the rider id from the signed session, never from
  * input; no session → null / empty. Admin functions start with
  * `await assertAdmin()`. Each function makes exactly one Supabase request
- * (one RPC in migration 053).
+ * (one RPC in migration 058).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "../lib/supabase";

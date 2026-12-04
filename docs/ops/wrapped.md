@@ -8,8 +8,8 @@ production.
 
 | Piece                                                       | Where                                                     |
 | ----------------------------------------------------------- | --------------------------------------------------------- |
-| Ride social fields (kudos, photos, PRs, `device_watts`)     | migration 052, written by sync                            |
-| Snapshots (`wrapped`, `wrapped_years`), all RPCs            | migration 053                                             |
+| Ride social fields (kudos, photos, PRs, `device_watts`)     | migration 057, written by sync                            |
+| Snapshots (`wrapped`, `wrapped_years`), all RPCs            | migration 058                                             |
 | Server functions                                            | `app/server/wrapped.ts` → `app/server/wrapped-impl.ts`    |
 | Rider modal                                                 | `app/components/wrapped/`, mounted in `__root.tsx`        |
 | Admin audit                                                 | `/wrapped-audit` (each function calls `assertAdmin()`)    |
@@ -18,15 +18,15 @@ production.
 ## Deploy order
 
 1. `supabase db push --linked --dry-run`, then `supabase db push --linked`.
-   This applies 052 and 053. Both are additive, and the running Worker
+   This applies 057 and 058. Both are additive, and the running Worker
    ignores the new columns and tables.
-2. `pnpm deploy`. The new Worker writes the 052 columns on every sync and
+2. `pnpm deploy`. The new Worker writes the 057 columns on every sync and
    carries the Wrapped cron.
-3. Backfill the 052 columns (below). Rides synced before step 2 have NULL
+3. Backfill the 057 columns (below). Rides synced before step 2 have NULL
    kudos, photos and PR counts until their rider's history is fetched again.
 
 Rollback: unpublish (below), then redeploy the previous Worker. Migration
-053's header lists what to drop. Nothing else depends on it.
+058's header lists what to drop. Nothing else depends on it.
 
 ## 1. Backfill the ride social fields
 

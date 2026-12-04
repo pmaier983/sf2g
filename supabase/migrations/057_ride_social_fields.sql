@@ -1,8 +1,8 @@
 -- ============================================================
--- Migration 052: social and achievement counts on rides
+-- Migration 057: social and achievement counts on rides
 -- (first building block of the yearly "SF2G Wrapped")
 -- ============================================================
--- Deploy order: apply after 051 (shared rides) and BEFORE deploying the Worker
+-- Deploy order: apply after 052 (shared rides step budget) and BEFORE deploying the Worker
 -- that writes these columns
 -- (sync upserts fail on unknown columns). The old Worker ignores them.
 --

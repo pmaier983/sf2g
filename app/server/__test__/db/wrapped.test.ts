@@ -1,5 +1,5 @@
 /**
- * SF2G Wrapped numbers (migration 053) against the local database.
+ * SF2G Wrapped numbers (migration 058) against the local database.
  *
  * Two layers:
  *  1. Coverage: compute_wrapped for EVERY fixture rider in 2026 returns a

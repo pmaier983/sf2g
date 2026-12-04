@@ -969,7 +969,7 @@ const rideCols = `id, user_id, strava_activity_id, name, ride_date, start_date, 
   device_watts`;
 
 /**
- * Social and achievement counts (migration 052), derived from the ride's
+ * Social and achievement counts (migration 057), derived from the ride's
  * sequence number instead of the PRNG so adding them changed no other value.
  * Every 11th ride has none, like a ride synced before the columns existed.
  * Ben's watts are Strava estimates (device_watts false); everyone else's are

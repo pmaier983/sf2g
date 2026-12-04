@@ -450,7 +450,7 @@ Acceptance: unit test for the mapper; all suites green; no extra Strava or Supab
 
 ### Phase 2 — the numbers (SQL) and storage
 1. Extend fixtures so at least: one rider has rides in both years, one is first-year, one has real watts + heart rate in both years, three riders share rides (one pair with 2+ shared rides at clearly different speeds), one rider has a weird route and an epic ride, and one has Mussel Rock efforts in both years, and one has 10+ main-route rides that get steadily faster through the year (for `fitness`).
-2. Migration `053_wrapped.sql` (built):
+2. Migration `058_wrapped.sql` (built):
    - tables `wrapped` and `wrapped_years` (4.1);
    - `compute_wrapped(p_user uuid, p_year int, p_cutoff date DEFAULT NULL) RETURNS jsonb` — one rider's `WrappedData`; the cutoff defaults to `wrapped_years.cutoff`, else 30 November;
    - `generate_wrapped(p_year int, p_limit int DEFAULT 10) RETURNS int` — reads cutoff and generation from `wrapped_years`, computes up to `p_limit` stale riders (4.1), upserts them keeping `dismissed_at`, returns how many stale riders remain;

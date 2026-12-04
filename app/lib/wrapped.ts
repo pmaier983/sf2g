@@ -1,7 +1,7 @@
 /**
  * SF2G Wrapped: the per-rider yearly snapshot (docs/wrapped/PLAN.md §5).
  *
- * These types mirror exactly what `wrapped_build` (migration 053) returns.
+ * These types mirror exactly what `wrapped_build` (migration 058) returns.
  * Units are SI: meters, seconds, m/s. Dates are "YYYY-MM-DD" (LA calendar).
  */
 

@@ -1,8 +1,8 @@
 -- ============================================================
--- Migration 053: SF2G Wrapped — yearly per-rider snapshots
+-- Migration 058: SF2G Wrapped — yearly per-rider snapshots
 -- ============================================================
 -- DEPLOY ORDER
---   1. Apply after 051 (shared rides) and 052 (ride social fields).
+--   1. Apply after 057 (ride social fields).
 --   2. Apply this migration BEFORE deploying the Worker that calls
 --      generate_wrapped / reads the wrapped table.
 -- Nothing is visible to riders until an admin publishes a year
