@@ -7,6 +7,7 @@ import { userRidesQueryOptions } from "../../queries/rides";
 import { fetchUserProfile } from "../../server/users";
 import { disconnectStrava } from "../../server/auth";
 import { currentUserQueryOptions } from "../../queries/user";
+import { WrappedYearButtons } from "../../components/wrapped/WrappedYearButtons";
 import { ProfileRidesTable } from "../../components/ProfileRidesTable";
 const RideFrequencyChart = lazy(() =>
   import("../../components/RideFrequencyChart").then((m) => ({
@@ -300,6 +301,8 @@ function ProfilePage() {
               📊 Share Stats
             </button>
           </div>
+
+          {isOwnProfile && <WrappedYearButtons />}
 
           {/* Disconnect Strava — only on own profile */}
           {isOwnProfile && (

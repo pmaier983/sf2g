@@ -52,3 +52,17 @@ export function wrappedForRiderQueryOptions(year: number, userId: string) {
     staleTime: 60_000,
   });
 }
+
+/** ['wrappedPhotos', year] — Strava photo URLs for the session rider; never stored server-side. */
+export function myWrappedPhotosQueryOptions(year: number) {
+  return queryOptions({
+    queryKey: ["wrappedPhotos", year] as const,
+    queryFn: async () => {
+      const { fetchMyWrappedPhotos } = await import("../server/wrapped");
+      return fetchMyWrappedPhotos({ data: { year } });
+    },
+    staleTime: Infinity,
+    gcTime: 3_600_000,
+    retry: false,
+  });
+}

@@ -16,6 +16,7 @@ const LazyDevToolsPanel = lazy(() =>
 );
 import { ToastProvider } from "../components/Toast";
 import { SyncPromptDialog } from "../components/SyncPromptDialog";
+import { WrappedModal } from "../components/wrapped/WrappedModal";
 import {
   initAnalytics,
   setupGlobalErrorHandlers,
@@ -27,6 +28,7 @@ import { getPublicConfig } from "../server/public-config";
 import "../styles/global.css";
 import "../styles/components.css";
 import "../styles/group-rides.css";
+import "../styles/wrapped.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -155,6 +157,7 @@ function RootComponent() {
         <QueryClientProvider client={queryClient}>
           <ToastProvider />
           <SyncPromptDialog />
+          <WrappedModal />
           <div className="page-layout">
             <NavBar />
             <ReconnectBanner />

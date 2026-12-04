@@ -280,6 +280,29 @@ export function DevToolsPanel() {
               </button>
             </div>
 
+            {/* SF2G Wrapped */}
+            <div className="dev-tools__section">
+              <h4 className="dev-tools__section-title">🎁 SF2G Wrapped</h4>
+              <p className="dev-tools__section-desc">
+                Open your own Wrapped for a year (generate it first on the audit
+                page; unpublished years only open for the admin there).
+              </p>
+              <button
+                className="dev-tools__action-btn"
+                onClick={async () => {
+                  const { openWrapped } =
+                    await import("./wrapped/WrappedModal");
+                  openWrapped(new Date().getFullYear());
+                }}
+                id="dev-tools-wrapped-btn"
+              >
+                🎁 Show Wrapped
+              </button>
+              <a className="dev-tools__action-btn" href="/wrapped-audit">
+                Wrapped audit →
+              </a>
+            </div>
+
             {/* Error Display */}
             {error && (
               <div className="dev-tools__error">

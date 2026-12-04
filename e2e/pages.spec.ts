@@ -275,3 +275,54 @@ test("/races on a phone: no sideways scroll, filters behind a toggle", async ({
   await expect(page).toHaveURL(/type=Road\+race/);
   await expect(toggle).toContainText("1 filter");
 });
+
+test("wrapped: generate on the audit page, then step through a rider's deck", async ({
+  page,
+}) => {
+  // The local dev server against the local database is admin (app/lib/admin.ts).
+  const errors = watchConsole(page);
+  await page.goto("/wrapped-audit");
+  await expect(
+    page.getByRole("heading", { name: "SF2G Wrapped audit" }),
+  ).toBeVisible();
+  // Hydrated once the client-side years query has answered.
+  await expect(page.getByText(/Not generated yet|Cutoff \d{4}-/)).toBeVisible({
+    timeout: 20_000,
+  });
+  await page
+    .waitForLoadState("networkidle", { timeout: 10_000 })
+    .catch(() => {});
+  await page.getByRole("button", { name: "Generate Wrapped" }).click();
+  await expect(page.getByText("Generated every rider.")).toBeVisible({
+    timeout: 20_000,
+  });
+
+  const ben = page.locator("tr", { hasText: "Ben Skyline" });
+  await ben.getByRole("button", { name: "View" }).click();
+  const dialog = page.locator("dialog.wr-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".wr-card")).toHaveAttribute(
+    "data-slide",
+    "intro",
+  );
+
+  const total = Number(
+    (await dialog.locator(".wr-nav span").textContent())!.split("/")[1],
+  );
+  expect(total).toBeGreaterThanOrEqual(4);
+  for (let i = 1; i < total; i++) await page.keyboard.press("ArrowRight");
+  await expect(dialog.locator(".wr-card")).toHaveAttribute(
+    "data-slide",
+    "summary",
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Next", exact: true }),
+  ).toBeDisabled();
+  // Audit mode: names are plain text, no share button.
+  await expect(dialog.locator(".wr-slide a")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: /share/i })).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Close SF2G Wrapped" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

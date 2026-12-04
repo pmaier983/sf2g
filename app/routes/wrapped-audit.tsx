@@ -1,0 +1,370 @@
+/**
+ * /wrapped-audit — admin only (every server function calls assertAdmin()).
+ * Generate, regenerate and publish a year's SF2G Wrapped, and audit every
+ * rider's deck before publishing (docs/wrapped/PLAN.md Phase 3).
+ */
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  wrappedAuditQueryOptions,
+  wrappedForRiderQueryOptions,
+  wrappedYearsQueryOptions,
+} from "../queries/wrapped";
+import {
+  WRAPPED_FLAGS,
+  type WrappedAuditRow,
+  type WrappedFlag,
+} from "../lib/wrapped";
+import { archetypeTitle } from "../lib/wrapped-copy";
+import { WrappedDialog } from "../components/wrapped/WrappedModal";
+import { WrappedDeck } from "../components/wrapped/WrappedDeck";
+
+export const Route = createFileRoute("/wrapped-audit")({
+  component: WrappedAuditPage,
+  head: () => ({
+    meta: [
+      { title: "Wrapped audit — SF2G" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+});
+
+type SortKey = "rides" | "name" | "flags" | "archetype";
+
+export function sortAuditRows(
+  rows: WrappedAuditRow[],
+  key: SortKey,
+): WrappedAuditRow[] {
+  const out = [...rows];
+  switch (key) {
+    case "name":
+      return out.sort((a, b) => a.name.localeCompare(b.name));
+    case "flags":
+      return out.sort(
+        (a, b) =>
+          b.flags.length - a.flags.length || a.name.localeCompare(b.name),
+      );
+    case "archetype":
+      return out.sort((a, b) =>
+        (a.archetype ?? "").localeCompare(b.archetype ?? ""),
+      );
+    default:
+      return out.sort((a, b) => (b.rides ?? -1) - (a.rides ?? -1));
+  }
+}
+
+function WrappedAuditPage() {
+  const qc = useQueryClient();
+  const thisYear = new Date().getFullYear();
+  const [year, setYear] = useState(thisYear);
+  const [cutoff, setCutoff] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [flag, setFlag] = useState<WrappedFlag | "errors" | "">("");
+  const [sort, setSort] = useState<SortKey>("rides");
+  const [viewing, setViewing] = useState<string | null>(null);
+
+  const years = useQuery(wrappedYearsQueryOptions());
+  const audit = useQuery(wrappedAuditQueryOptions(year));
+  const yearRow = years.data?.find((y) => y.year === year) ?? null;
+
+  const rows = useMemo(() => {
+    let r = audit.data ?? [];
+    if (flag === "errors") r = r.filter((x) => x.error);
+    else if (flag) r = r.filter((x) => x.flags.includes(flag));
+    return sortAuditRows(r, sort);
+  }, [audit.data, flag, sort]);
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["wrappedYears"] });
+    qc.invalidateQueries({ queryKey: ["wrappedAudit", year] });
+    qc.invalidateQueries({ queryKey: ["wrappedForRider", year] });
+  };
+
+  const generate = async (regenerate: boolean) => {
+    if (
+      regenerate &&
+      !window.confirm(`Recompute every rider's ${year} Wrapped?`)
+    )
+      return;
+    setBusy(regenerate ? "regenerate" : "generate");
+    setMessage(null);
+    try {
+      const { generateWrapped } = await import("../server/wrapped");
+      let { remaining } = await generateWrapped({
+        data: { year, cutoff: cutoff || undefined, regenerate },
+      });
+      let batches = 1;
+      while (remaining > 0 && batches < 100) {
+        setMessage(`${remaining} riders left…`);
+        ({ remaining } = await generateWrapped({ data: { year } }));
+        batches++;
+      }
+      setMessage(
+        remaining === 0
+          ? "Generated every rider."
+          : `${remaining} riders still stale.`,
+      );
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+      refresh();
+    }
+  };
+
+  const publish = async (published: boolean) => {
+    if (
+      published &&
+      !window.confirm(
+        `Publish ${year}? Every rider sees it and it auto-opens for 31 days.`,
+      )
+    ) {
+      return;
+    }
+    setBusy("publish");
+    try {
+      const { publishWrapped } = await import("../server/wrapped");
+      await publishWrapped({ data: { year, published } });
+      setMessage(published ? "Published." : "Unpublished.");
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+      refresh();
+    }
+  };
+
+  const viewingIndex = rows.findIndex((r) => r.user_id === viewing);
+  const viewingRow = viewingIndex >= 0 ? rows[viewingIndex] : null;
+
+  return (
+    <div
+      className="container"
+      style={{ padding: "var(--space-5) var(--space-4)" }}
+    >
+      <h1>SF2G Wrapped audit</h1>
+      {audit.error && (
+        <p role="alert" style={{ color: "var(--color-error)" }}>
+          {audit.error instanceof Error ? audit.error.message : "Not allowed."}
+        </p>
+      )}
+
+      <section
+        style={{
+          display: "flex",
+          gap: 12,
+          flexWrap: "wrap",
+          alignItems: "end",
+          margin: "16px 0",
+        }}
+      >
+        <label>
+          Year{" "}
+          <input
+            type="number"
+            value={year}
+            onChange={(e) => setYear(Number(e.target.value))}
+            style={{ width: 90 }}
+          />
+        </label>
+        <label>
+          Cutoff{" "}
+          <input
+            type="date"
+            value={cutoff}
+            placeholder={`${year}-11-30`}
+            onChange={(e) => setCutoff(e.target.value)}
+          />
+        </label>
+        <button
+          className="btn btn--primary btn--sm"
+          disabled={!!busy}
+          onClick={() => generate(false)}
+        >
+          {busy === "generate" ? "Generating…" : "Generate Wrapped"}
+        </button>
+        <button
+          className="btn btn--ghost btn--sm"
+          disabled={!!busy}
+          onClick={() => generate(true)}
+        >
+          {busy === "regenerate" ? "Regenerating…" : "Regenerate everyone"}
+        </button>
+        <button
+          className="btn btn--ghost btn--sm"
+          disabled={!!busy || !yearRow}
+          onClick={() => publish(!yearRow?.published_at)}
+        >
+          {yearRow?.published_at ? "Unpublish" : "Publish"}
+        </button>
+      </section>
+      <p>
+        {yearRow
+          ? `Cutoff ${yearRow.cutoff} · generation ${yearRow.generation} · ${
+              yearRow.published_at
+                ? `published ${yearRow.published_at.slice(0, 10)}`
+                : "not published"
+            }${yearRow.hold ? " · on hold (the cron will not publish)" : ""}`
+          : "Not generated yet."}
+        {message && (
+          <>
+            {" "}
+            · <b>{message}</b>
+          </>
+        )}
+      </p>
+
+      <section
+        style={{ display: "flex", gap: 12, margin: "12px 0", flexWrap: "wrap" }}
+      >
+        <label>
+          Flag{" "}
+          <select
+            value={flag}
+            onChange={(e) =>
+              setFlag(e.target.value as WrappedFlag | "errors" | "")
+            }
+          >
+            <option value="">All riders ({audit.data?.length ?? 0})</option>
+            <option value="errors">Generation errors</option>
+            {WRAPPED_FLAGS.map((f) => (
+              <option key={f} value={f}>
+                {f} (
+                {audit.data?.filter((r) => r.flags.includes(f)).length ?? 0})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Sort{" "}
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortKey)}
+          >
+            <option value="rides">Most rides</option>
+            <option value="name">Name</option>
+            <option value="flags">Most flags</option>
+            <option value="archetype">Archetype</option>
+          </select>
+        </label>
+      </section>
+
+      <div style={{ overflowX: "auto" }}>
+        <table className="data-table" style={{ width: "100%" }}>
+          <thead>
+            <tr>
+              <th>Rider</th>
+              <th>Rides</th>
+              <th>Archetype</th>
+              <th>Slides</th>
+              <th>Flags</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.user_id}>
+                <td>{r.name}</td>
+                <td>{r.rides ?? "–"}</td>
+                <td>
+                  {r.archetype
+                    ? archetypeTitle(r.archetype, null).replace("SF2G ", "")
+                    : "–"}
+                </td>
+                <td>{r.slides_present.length}</td>
+                <td style={{ fontSize: 12 }}>{r.flags.join(", ")}</td>
+                <td style={{ fontSize: 12 }}>
+                  {r.error ? `error: ${r.error}` : r.stale ? "stale" : "ok"}
+                  {r.dismissed ? " · seen" : ""}
+                </td>
+                <td>
+                  <button
+                    className="btn btn--ghost btn--sm"
+                    disabled={!!r.error && !r.rides}
+                    onClick={() => setViewing(r.user_id)}
+                  >
+                    View
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {viewingRow && (
+        <AuditViewer
+          year={year}
+          row={viewingRow}
+          onClose={() => setViewing(null)}
+          onPrev={
+            viewingIndex > 0
+              ? () => setViewing(rows[viewingIndex - 1].user_id)
+              : undefined
+          }
+          onNext={
+            viewingIndex < rows.length - 1
+              ? () => setViewing(rows[viewingIndex + 1].user_id)
+              : undefined
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/** Read-only modal: no dismissal, no analytics, no photos, plain names. */
+function AuditViewer({
+  year,
+  row,
+  onClose,
+  onPrev,
+  onNext,
+}: {
+  year: number;
+  row: WrappedAuditRow;
+  onClose: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+}) {
+  const { data, isLoading } = useQuery(
+    wrappedForRiderQueryOptions(year, row.user_id),
+  );
+  return (
+    <WrappedDialog
+      open
+      onClose={onClose}
+      label={`Audit: ${row.name}'s ${year} Wrapped`}
+    >
+      <div className="wr-audit-banner">
+        <button
+          type="button"
+          onClick={onPrev}
+          disabled={!onPrev}
+          aria-label="Previous rider"
+        >
+          ‹
+        </button>
+        Auditing {row.name}
+        <button
+          type="button"
+          onClick={onNext}
+          disabled={!onNext}
+          aria-label="Next rider"
+        >
+          ›
+        </button>
+      </div>
+      {data ? (
+        <WrappedDeck data={data} links={false} />
+      ) : (
+        <div className="wr-loading">
+          {isLoading ? "Loading…" : "No snapshot."}
+        </div>
+      )}
+    </WrappedDialog>
+  );
+}

@@ -9,6 +9,8 @@
  *     Mussel Rock efforts, a deauthorized rider and a one-ride rider. Numbers
  *     are recomputed independently from the inserted rows where practical.
  */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LOCAL_SUPABASE } from "../../../test/local-supabase";
@@ -425,6 +427,18 @@ describe("coverage: every fixture rider in 2026", () => {
       built++;
     }
     expect(built).toBeGreaterThanOrEqual(6);
+  });
+
+  it("app/test/wrapped-fixture.json matches the fixture database", async () => {
+    // Component tests render this real snapshot (Ben, 2026).
+    //   SF2G_WRITE_UI_FIXTURES=1 pnpm test:db -- wrapped   # regenerate
+    const out = resolve(__dirname, "../../../test/wrapped-fixture.json");
+    const fresh = await compute(RIDER.ben, 2026);
+    const json = JSON.stringify(fresh, null, 2) + "\n";
+    if (process.env.SF2G_WRITE_UI_FIXTURES === "1" || !existsSync(out)) {
+      writeFileSync(out, json);
+    }
+    expect(JSON.parse(json)).toEqual(JSON.parse(readFileSync(out, "utf8")));
   });
 
   it("is not callable by the anon key", async () => {
