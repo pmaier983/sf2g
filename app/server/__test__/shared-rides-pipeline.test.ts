@@ -49,6 +49,12 @@ function fakeServiceClient(rpc: Rpc) {
 }
 
 describe("refresh_views job: bounded shared-ride steps", () => {
+  it("keeps a step's pair budget small enough for production's 8 s statement timeout", () => {
+    // Production scored ~30 ms per pair (2026-12-04 backfill: 499 pairs in
+    // 15.3 s), so a step must stay well under ~250 pairs.
+    expect(DRAIN_BUDGET.PAIRS_PER_STEP * 30).toBeLessThanOrEqual(3_000);
+  });
+
   it("runs one budgeted process_ride_pairs step and re-queues while dates remain", async () => {
     const { client } = fakeServiceClient(async () => ({
       data: { dates: 4, pairs_scored: 180, remaining_dates: 12 },
