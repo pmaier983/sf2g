@@ -35,9 +35,10 @@ export const DRAIN_BUDGET = {
   MAX_ATTEMPTS: 5,
   /**
    * Candidate ride pairs per refresh_views step (process_ride_pairs, migration
-   * 051). Each step must stay far below the API's 8 s statement timeout.
+   * 051). Each step must stay far below the API's 8 s statement timeout;
+   * production scores ~30 ms per pair, so 80 pairs ≈ 2.5 s.
    */
-  PAIRS_PER_STEP: 200,
+  PAIRS_PER_STEP: 80,
   /** Wall-clock cap per invocation. */
   MAX_MS: 25_000,
 } as const;
