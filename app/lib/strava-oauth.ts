@@ -266,16 +266,19 @@ export async function ensureValidToken(
 /**
  * Deauthorize and revoke the user's Strava access.
  *
- * Calls BOTH Strava endpoints:
- * 1. POST /oauth/deauthorize — the proven endpoint that fully disconnects the
- *    app from the athlete's account, removes it from their apps settings page,
- *    and decrements the "athletes connected" count.
- * 2. POST /oauth/revoke — the newer endpoint (June 2026) for token revocation
- *    with Basic Auth. Called as a belt-and-suspenders measure. This will become
- *    the only endpoint effective June 2027.
+ * 1. POST /oauth/revoke (Basic Auth) is the primary call and decides success.
+ *    Strava makes it the only deauthorization endpoint on June 1, 2027.
+ *    Revoking the access token also revokes its refresh token.
+ * 2. POST /oauth/deauthorize is legacy and goes away on June 1, 2027:
+ *    - when revoke succeeded, it is still called best-effort (its failure is
+ *      only logged), because Strava documents it, not revoke, as the call that
+ *      removes the app from the athlete's settings page;
+ *    - when revoke failed, it is the fallback that can still succeed.
+ *
+ * TODO(June 2027): delete the /oauth/deauthorize call and STRAVA_DEAUTHORIZE_URL.
  *
  * @param accessToken - The user's current Strava access token
- * @throws Error if deauthorization fails
+ * @throws Error if both endpoints fail
  */
 export async function revokeToken(accessToken: string): Promise<void> {
   const clientId = process.env.STRAVA_CLIENT_ID;
@@ -287,32 +290,9 @@ export async function revokeToken(accessToken: string): Promise<void> {
     );
   }
 
-  // 1. Call the old /oauth/deauthorize endpoint — this is what actually removes
-  //    the app from the athlete's settings page and decrements the athlete count.
-  //    Takes access_token as a body parameter.
-  const deauthResponse = await fetch(STRAVA_DEAUTHORIZE_URL, {
-    signal: AbortSignal.timeout(OUTBOUND_FETCH_TIMEOUT_MS),
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ access_token: accessToken }),
-  });
-
-  if (!deauthResponse.ok) {
-    const errorText = await deauthResponse.text();
-    console.error(
-      "[strava-oauth] Deauthorize failed:",
-      deauthResponse.status,
-      errorText,
-    );
-    throw new Error(
-      `Strava deauthorization failed (${deauthResponse.status}): ${errorText}`,
-    );
-  }
-
-  // 2. Also call the new /oauth/revoke endpoint (belt-and-suspenders).
-  //    This requires Basic Auth: base64(client_id:client_secret)
-  //    Uses `token` param instead of `access_token`.
-  //    Returns 200 whether or not the token was found, so we don't throw on failure.
+  // 1. Primary: POST /oauth/revoke with Basic Auth: base64(client_id:client_secret).
+  //    Returns 200 whether or not the token was found.
+  let revokeError: string | null = null;
   try {
     const credentials = btoa(`${clientId}:${clientSecret}`);
     const revokeResponse = await fetch(STRAVA_REVOKE_URL, {
@@ -327,17 +307,51 @@ export async function revokeToken(accessToken: string): Promise<void> {
         token_type_hint: "access_token",
       }),
     });
-
     if (!revokeResponse.ok) {
-      // Non-critical — the deauthorize call already succeeded
-      console.warn(
-        "[strava-oauth] Revoke endpoint returned",
-        revokeResponse.status,
-        "(non-critical, deauthorize already succeeded)",
-      );
+      revokeError = `${revokeResponse.status}: ${await revokeResponse.text()}`;
     }
   } catch (err) {
-    // Non-critical — the deauthorize call already succeeded
-    console.warn("[strava-oauth] Revoke endpoint failed (non-critical):", err);
+    revokeError = err instanceof Error ? err.message : String(err);
   }
+
+  if (revokeError) {
+    console.error("[strava-oauth] Revoke failed:", revokeError);
+  }
+
+  // 2. Legacy: POST /oauth/deauthorize (access_token in the body). Best-effort
+  //    when revoke succeeded; the fallback when it did not.
+  let deauthError: string | null = null;
+  try {
+    const deauthResponse = await fetch(STRAVA_DEAUTHORIZE_URL, {
+      signal: AbortSignal.timeout(OUTBOUND_FETCH_TIMEOUT_MS),
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ access_token: accessToken }),
+    });
+    if (!deauthResponse.ok) {
+      deauthError = `${deauthResponse.status}: ${await deauthResponse.text()}`;
+    }
+  } catch (err) {
+    deauthError = err instanceof Error ? err.message : String(err);
+  }
+
+  if (!revokeError) {
+    if (deauthError) {
+      console.warn(
+        "[strava-oauth] Legacy deauthorize failed (non-critical, revoke succeeded):",
+        deauthError,
+      );
+    }
+    return;
+  }
+
+  if (deauthError) {
+    throw new Error(
+      `Strava revoke failed (${revokeError}); deauthorize fallback failed (${deauthError})`,
+    );
+  }
+
+  console.warn(
+    "[strava-oauth] Revoke failed but legacy deauthorize succeeded (fallback)",
+  );
 }
