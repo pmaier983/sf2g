@@ -1293,8 +1293,11 @@ CREATE OR REPLACE FUNCTION admin_generate_wrapped(p_year int, p_cutoff date DEFA
 RETURNS int
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
-  INSERT INTO wrapped_years (year, cutoff)
-  VALUES (p_year, coalesce(p_cutoff, make_date(p_year, 11, 30)))
+  -- A year started by hand is held: the December ticks never publish it, so
+  -- an admin can generate and audit after a deploy before anyone sees it.
+  -- Publishing is then the admin's click on /wrapped-audit.
+  INSERT INTO wrapped_years (year, cutoff, hold)
+  VALUES (p_year, coalesce(p_cutoff, make_date(p_year, 11, 30)), true)
   ON CONFLICT (year) DO UPDATE
     SET cutoff = coalesce(p_cutoff, wrapped_years.cutoff),
         generation = wrapped_years.generation
@@ -1303,7 +1306,8 @@ BEGIN
 END;
 $$;
 
--- Cron: p_create on 1 December makes the year's row (cutoff 30 November).
+-- Cron: p_create on 1 December makes the year's row (cutoff 30 November,
+-- not held). A year an admin started (admin_generate_wrapped) is held.
 -- Every tick: no row → 0; stale riders → one batch; none left, not held and
 -- unpublished → publish. Returns how many stale riders remain.
 CREATE OR REPLACE FUNCTION wrapped_tick(p_year int, p_create boolean DEFAULT false, p_limit int DEFAULT 10)

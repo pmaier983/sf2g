@@ -146,6 +146,31 @@ describe("cron", () => {
       .single();
     expect(data!.published_at).toBeNull();
   });
+
+  it("never publishes a year an admin started from the audit page", async () => {
+    // Testing a deploy before launch: generate by hand, then the December
+    // ticks must leave it unpublished until the admin clicks Publish.
+    await cleanup();
+    let { remaining } = await generateWrappedImpl({ year: YEAR }, admin);
+    for (let i = 0; i < 10 && remaining > 0; i++) {
+      ({ remaining } = await generateWrappedImpl({ year: YEAR }, admin));
+    }
+    const dec4 = new Date("2026-12-04T17:00:00Z");
+    expect(await runWrappedTick({ create: false, now: dec4 }, admin)).toBe(0);
+    // Even the 1 December cron leaves an existing held year alone.
+    await runWrappedTick({ create: true, now: dec4 }, admin);
+    const { data } = await service
+      .from("wrapped_years")
+      .select("published_at, hold")
+      .eq("year", YEAR)
+      .single();
+    expect(data).toEqual({ published_at: null, hold: true });
+
+    await publishWrappedImpl({ year: YEAR, published: true }, admin);
+    expect(
+      (await fetchMyWrappedStatusImpl(as(RIDER.ben))).map((s) => s.year),
+    ).toContain(YEAR);
+  });
 });
 
 describe("API roles", () => {

@@ -56,8 +56,10 @@ Open **https://sf2ging.com/wrapped-audit** while signed in as an admin
 (`ADMIN_USER_IDS`). DevTools only appears on localhost, against the local
 database, so you cannot launch from there.
 
-- **Generate Wrapped** creates the year (default cutoff: 30 Nov), then
-  builds stale riders 10 at a time until none remain. For the full club,
+- **Generate Wrapped** creates the year (default cutoff: 30 Nov) **on
+  hold**, then builds stale riders 10 at a time until none remain. A held
+  year is never published by the cron. Nobody sees it until you click
+  **Publish**, so you can deploy, generate and audit silently. For the full club,
   each batch is one RPC of under 100 ms of SQL.
 - **Regenerate everyone** bumps the generation, so every rider is rebuilt.
   Use it after changing the cutoff or fixing data.
@@ -67,20 +69,21 @@ database, so you cannot launch from there.
 
 The cron does the same thing by itself:
 
-- On **1 Dec, 17:00 UTC**, it creates the year if it is missing, generates a
-  batch, and publishes once no rider is stale, unless the year is on hold.
+- On **1 Dec, 17:00 UTC**, it creates the year if it is missing (not held),
+  generates a batch, and publishes once no rider is stale. A year you
+  already started by hand stays held.
 - Every `*/5` tick in December continues generation for an existing year.
   It never creates one.
 
-Hold a year so the cron never publishes it (useful for checking first):
+To hold a cron-created year too (or release one), set `hold` directly:
 
 ```sql
 update wrapped_years set hold = true where year = 2026;
 ```
 
 If you deploy after 1 Dec, the cron has already fired for that year. Use
-**Generate Wrapped** on the audit page, and the `*/5` tick finishes the
-batches.
+**Generate Wrapped** on the audit page. The year stays held until you
+publish it.
 
 ## 3. Audit
 
