@@ -9,6 +9,9 @@ import { runScheduledTick } from "./server/scheduled";
 import { reportError } from "./server/report-error";
 import type { ReportKind } from "./lib/report";
 
+/** wrangler.jsonc: 1 December 17:00 UTC — SF2G Wrapped (app/server/wrapped.ts). */
+export const WRAPPED_CRON = "0 17 1 12 *";
+
 const startHandler = createStartHandler(defaultStreamHandler);
 
 /** Cron expressions from wrangler.jsonc → the report each one emails. */
@@ -31,7 +34,12 @@ export type ServerEntry = {
 export async function runScheduled(cron: string): Promise<void> {
   try {
     const reportKind = REPORT_CRONS[cron];
-    if (reportKind) {
+    if (cron === WRAPPED_CRON) {
+      // 1 December: create the year (cutoff 30 November) and run the first
+      // batch; the 5-minute tick finishes and publishes.
+      const { runWrappedTick } = await import("./server/wrapped");
+      await runWrappedTick({ create: true });
+    } else if (reportKind) {
       const { runReportTick } = await import("./server/report");
       await runReportTick(reportKind);
     } else {

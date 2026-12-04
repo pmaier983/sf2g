@@ -74,6 +74,11 @@ describe("DevTools server functions are admin-gated", () => {
     ["../../server/reclassify.ts", "triggerReclassify"],
     ["../../server/cron.ts", "triggerCronJobs"],
     ["../../server/users.ts", "fetchAllConnectedUsers"],
+    ["../../server/wrapped.ts", "generateWrapped"],
+    ["../../server/wrapped.ts", "publishWrapped"],
+    ["../../server/wrapped.ts", "fetchWrappedYears"],
+    ["../../server/wrapped.ts", "fetchWrappedAudit"],
+    ["../../server/wrapped.ts", "fetchWrappedForRider"],
   ];
   for (const [file, fn] of cases) {
     it(`${fn} calls assertAdmin()`, () => {

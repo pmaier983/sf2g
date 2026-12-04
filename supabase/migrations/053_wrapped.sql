@@ -1234,3 +1234,141 @@ REVOKE EXECUTE ON FUNCTION compute_wrapped(uuid, int, date) FROM PUBLIC, anon, a
 REVOKE EXECUTE ON FUNCTION generate_wrapped(int, int) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION compute_wrapped(uuid, int, date) TO service_role;
 GRANT EXECUTE ON FUNCTION generate_wrapped(int, int) TO service_role;
+
+-- ------------------------------------------------------------
+-- Session-bound reads and writes (one RPC per server function).
+-- The Worker passes the rider id from the signed session, never from input.
+-- ------------------------------------------------------------
+
+-- Published years the rider has a snapshot for.
+CREATE OR REPLACE FUNCTION wrapped_status(p_user uuid)
+RETURNS TABLE (year int, published_at timestamptz, dismissed boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT w.year, y.published_at, w.dismissed_at IS NOT NULL
+  FROM wrapped w JOIN wrapped_years y ON y.year = w.year
+  WHERE w.user_id = p_user AND y.published_at IS NOT NULL AND w.data IS NOT NULL
+  ORDER BY w.year DESC;
+$$;
+
+-- The rider's own snapshot, only once the year is published.
+CREATE OR REPLACE FUNCTION wrapped_for_rider(p_user uuid, p_year int, p_include_unpublished boolean DEFAULT false)
+RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT w.data FROM wrapped w JOIN wrapped_years y ON y.year = w.year
+  WHERE w.user_id = p_user AND w.year = p_year
+    AND (p_include_unpublished OR y.published_at IS NOT NULL);
+$$;
+
+-- Sets dismissed_at once; returns whether a published snapshot exists.
+CREATE OR REPLACE FUNCTION dismiss_wrapped(p_user uuid, p_year int)
+RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  WITH t AS (
+    UPDATE wrapped w SET dismissed_at = coalesce(w.dismissed_at, now())
+    FROM wrapped_years y
+    WHERE y.year = w.year AND y.published_at IS NOT NULL
+      AND w.user_id = p_user AND w.year = p_year
+    RETURNING 1
+  ) SELECT exists (SELECT 1 FROM t);
+$$;
+
+-- Riders who would get a wrapped but have no up-to-date row (cheap: no prepare).
+CREATE OR REPLACE FUNCTION wrapped_stale_count(p_year int)
+RETURNS int
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT count(*)::int FROM users u
+  JOIN wrapped_years y ON y.year = p_year
+  LEFT JOIN wrapped w ON w.user_id = u.id AND w.year = p_year
+  WHERE u.deauthorized_at IS NULL
+    AND (w.user_id IS NULL OR w.generation < y.generation)
+    AND exists (SELECT 1 FROM rides r WHERE r.user_id = u.id
+                  AND r.ride_date BETWEEN make_date(p_year, 1, 1) AND y.cutoff
+                  AND r.route_category IS NOT NULL AND r.route_category <> 'other'
+                  AND NOT coalesce(r.is_hidden, false) AND NOT coalesce(r.is_private, false));
+$$;
+
+-- Admin: create/update the year (regenerate bumps generation) and run one batch.
+CREATE OR REPLACE FUNCTION admin_generate_wrapped(p_year int, p_cutoff date DEFAULT NULL,
+                                                  p_regenerate boolean DEFAULT false, p_limit int DEFAULT 10)
+RETURNS int
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  INSERT INTO wrapped_years (year, cutoff)
+  VALUES (p_year, coalesce(p_cutoff, make_date(p_year, 11, 30)))
+  ON CONFLICT (year) DO UPDATE
+    SET cutoff = coalesce(p_cutoff, wrapped_years.cutoff),
+        generation = wrapped_years.generation
+          + CASE WHEN p_regenerate OR (p_cutoff IS NOT NULL AND p_cutoff <> wrapped_years.cutoff) THEN 1 ELSE 0 END;
+  RETURN generate_wrapped(p_year, p_limit);
+END;
+$$;
+
+-- Cron: p_create on 1 December makes the year's row (cutoff 30 November).
+-- Every tick: no row → 0; stale riders → one batch; none left, not held and
+-- unpublished → publish. Returns how many stale riders remain.
+CREATE OR REPLACE FUNCTION wrapped_tick(p_year int, p_create boolean DEFAULT false, p_limit int DEFAULT 10)
+RETURNS int
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_left int;
+  y record;
+BEGIN
+  IF p_create THEN
+    INSERT INTO wrapped_years (year, cutoff) VALUES (p_year, make_date(p_year, 11, 30))
+    ON CONFLICT (year) DO NOTHING;
+  END IF;
+  SELECT * INTO y FROM wrapped_years WHERE year = p_year;
+  IF NOT FOUND THEN RETURN 0; END IF;
+  v_left := wrapped_stale_count(p_year);
+  IF v_left > 0 THEN
+    v_left := generate_wrapped(p_year, p_limit);
+  END IF;
+  IF v_left = 0 AND NOT y.hold AND y.published_at IS NULL THEN
+    UPDATE wrapped_years SET published_at = now() WHERE year = p_year;
+  END IF;
+  RETURN v_left;
+END;
+$$;
+
+-- Admin audit: one compact row per rider (no full documents).
+CREATE OR REPLACE FUNCTION wrapped_audit(p_year int)
+RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'user_id', w.user_id,
+    'name', coalesce(u.display_name, 'Anonymous'),
+    'rides', (w.data->'intro'->>'rides')::int,
+    'generated_at', w.generated_at,
+    'stale', w.generation < y.generation,
+    'dismissed', w.dismissed_at IS NOT NULL,
+    'error', w.error,
+    'archetype', w.data->'archetype'->>'key',
+    'flags', coalesce(w.data->'flags', '[]'),
+    'slides_present', CASE WHEN w.data IS NULL THEN '[]'::jsonb ELSE
+      to_jsonb(array_remove(ARRAY[
+        'intro', 'archetype',
+        CASE WHEN NOT (w.data->'summary'->>'short')::boolean AND jsonb_typeof(w.data->'fitness') = 'object' THEN 'fitness' END,
+        CASE WHEN NOT (w.data->'summary'->>'short')::boolean AND jsonb_typeof(w.data->'yoy') = 'object' THEN 'yoy' END,
+        CASE WHEN NOT (w.data->'summary'->>'short')::boolean AND jsonb_typeof(w.data->'epic') = 'object' THEN 'epic' END,
+        CASE WHEN jsonb_typeof(w.data->'crew') = 'object' THEN 'crew' END,
+        CASE WHEN NOT (w.data->'summary'->>'short')::boolean AND jsonb_typeof(w.data->'memorable') = 'object' THEN 'memorable' END,
+        CASE WHEN NOT (w.data->'summary'->>'short')::boolean AND jsonb_array_length(w.data->'podiums') > 0 THEN 'podiums' END,
+        'community', 'summary'], NULL)) END)
+    ORDER BY (w.data->'intro'->>'rides')::int DESC NULLS LAST, u.display_name), '[]')
+  FROM wrapped w
+  JOIN wrapped_years y ON y.year = w.year
+  JOIN users u ON u.id = w.user_id
+  WHERE w.year = p_year;
+$$;
+
+DO $$
+DECLARE f text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY['wrapped_status(uuid)', 'wrapped_for_rider(uuid, int, boolean)',
+    'dismiss_wrapped(uuid, int)', 'wrapped_stale_count(int)',
+    'admin_generate_wrapped(int, date, boolean, int)', 'wrapped_tick(int, boolean, int)',
+    'wrapped_audit(int)'] LOOP
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, anon, authenticated', f);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f);
+  END LOOP;
+END $$;

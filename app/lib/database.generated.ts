@@ -611,6 +611,31 @@ isOneToOne: false
 "batch_update_segment_corridors":
 { Args: { "p_rows": Json }; Returns: number
                            },
+"admin_generate_wrapped":
+{ Args: { "p_cutoff"?: string; "p_limit"?: number; "p_regenerate"?: boolean; "p_year": number }; Returns: number
+                           },
+"dismiss_wrapped":
+{ Args: { "p_user": string; "p_year": number }; Returns: boolean
+                           },
+"wrapped_audit":
+{ Args: { "p_year": number }; Returns: Json
+                           },
+"wrapped_for_rider":
+{ Args: { "p_include_unpublished"?: boolean; "p_user": string; "p_year": number }; Returns: Json
+                           },
+"wrapped_stale_count":
+{ Args: { "p_year": number }; Returns: number
+                           },
+"wrapped_status":
+{ Args: { "p_user": string }; Returns: {
+              "dismissed": boolean,
+"published_at": string,
+"year": number
+            }[]
+                           },
+"wrapped_tick":
+{ Args: { "p_create"?: boolean; "p_limit"?: number; "p_year": number }; Returns: number
+                           },
 "compute_wrapped":
 { Args: { "p_cutoff"?: string; "p_user": string; "p_year": number }; Returns: Json
                            },

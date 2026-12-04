@@ -18,6 +18,9 @@
       // month. app/ssr.tsx maps each expression to its report.
       "0 16 * * 1",
       "0 16 1 * *",
+      // SF2G Wrapped: 1 December, 17:00 UTC (9 am PST). app/ssr.tsx creates
+      // the year (cutoff 30 November); the 5-minute tick finishes it.
+      "0 17 1 12 *",
     ],
   },
 }
