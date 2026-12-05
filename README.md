@@ -69,10 +69,23 @@ cp .env.example .env.local   # local Supabase defaults are pre-filled
 pnpm dev                     # http://localhost:5173
 ```
 
+Or all of it in one go: `pnpm start` starts Docker (Colima or Docker Desktop) if it
+is not running, starts the local Supabase, creates `.env.local` if missing, resets the
+database with fixtures when its migrations differ from your checkout, then runs
+`pnpm dev`. Add `--reset` to always reload the fixtures.
+
+To look at real data, `pnpm db:pull-prod` replaces the **local** database with a snapshot
+of production's data (read-only on production; needs `supabase link` once). It loads the
+dump at production's migration, swaps riders' Strava tokens for placeholders, applies
+your checkout's newer migrations, and reruns the segment reclassify/curate steps.
+`pnpm db:reset` goes back to fixtures.
+
 ### Scripts
 
 | Command                     | Description                                                                          |
 | --------------------------- | ------------------------------------------------------------------------------------ |
+| `pnpm start`                | Docker + local Supabase + fixtures if stale, then `pnpm dev` (`--reset` to reload)   |
+| `pnpm db:pull-prod`         | Replace the local DB with a snapshot of production's data (reads prod only)          |
 | `pnpm dev`                  | Start Vite dev server (localhost:5173)                                               |
 | `pnpm build`                | Production build for Cloudflare                                                      |
 | `pnpm preview`              | Preview production build locally                                                     |
