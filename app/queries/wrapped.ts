@@ -19,12 +19,19 @@ export function myWrappedStatusQueryOptions() {
   });
 }
 
-/** ['wrapped', year] — the session rider's snapshot. Immutable once generated. */
-export function myWrappedQueryOptions(year: number) {
+/**
+ * ['wrapped', year] — the session rider's snapshot. Immutable once generated.
+ * `preview` (admins, /wrapped-audit "Preview as me") also reads an unpublished
+ * year; it has its own key and is refetched each time, since regenerating
+ * changes it.
+ */
+export function myWrappedQueryOptions(year: number, preview = false) {
   return queryOptions({
-    queryKey: ["wrapped", year] as const,
-    queryFn: () => fetchMyWrapped({ data: { year } }),
-    staleTime: Infinity,
+    queryKey: preview
+      ? (["wrapped", year, "preview"] as const)
+      : (["wrapped", year] as const),
+    queryFn: () => fetchMyWrapped({ data: { year, preview } }),
+    staleTime: preview ? 0 : Infinity,
     gcTime: 3_600_000,
   });
 }
@@ -54,12 +61,14 @@ export function wrappedForRiderQueryOptions(year: number, userId: string) {
 }
 
 /** ['wrappedPhotos', year] — Strava photo URLs for the session rider; never stored server-side. */
-export function myWrappedPhotosQueryOptions(year: number) {
+export function myWrappedPhotosQueryOptions(year: number, preview = false) {
   return queryOptions({
-    queryKey: ["wrappedPhotos", year] as const,
+    queryKey: preview
+      ? (["wrappedPhotos", year, "preview"] as const)
+      : (["wrappedPhotos", year] as const),
     queryFn: async () => {
       const { fetchMyWrappedPhotos } = await import("../server/wrapped");
-      return fetchMyWrappedPhotos({ data: { year } });
+      return fetchMyWrappedPhotos({ data: { year, preview } });
     },
     staleTime: Infinity,
     gcTime: 3_600_000,

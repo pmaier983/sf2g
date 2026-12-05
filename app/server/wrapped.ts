@@ -19,6 +19,14 @@ function yearOf(input: unknown): number {
   return y;
 }
 
+/** Year plus `preview` (admin only: unpublished years, see wrapped-impl). */
+function riderInput(input: unknown) {
+  return {
+    year: yearOf(input),
+    preview: (input as { preview?: unknown } | null)?.preview === true,
+  };
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // --- Rider (session-bound) ---------------------------------------------------
@@ -28,16 +36,22 @@ export const fetchMyWrappedStatus = createServerFn({ method: "GET" }).handler(
 );
 
 export const fetchMyWrapped = createServerFn({ method: "GET" })
-  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
-  .handler(async ({ data }) => (await impl()).fetchMyWrappedImpl(data));
+  .inputValidator(riderInput)
+  .handler(async ({ data }) => {
+    if (data.preview) await assertAdmin();
+    return (await impl()).fetchMyWrappedImpl(data);
+  });
 
 export const dismissWrapped = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => ({ year: yearOf(input) }))
   .handler(async ({ data }) => (await impl()).dismissWrappedImpl(data));
 
 export const fetchMyWrappedPhotos = createServerFn({ method: "GET" })
-  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
-  .handler(async ({ data }) => (await impl()).fetchMyWrappedPhotosImpl(data));
+  .inputValidator(riderInput)
+  .handler(async ({ data }) => {
+    if (data.preview) await assertAdmin();
+    return (await impl()).fetchMyWrappedPhotosImpl(data);
+  });
 
 export const fetchWrappedPhotoBytes = createServerFn({ method: "GET" })
   .inputValidator((input: unknown) => {
@@ -46,9 +60,12 @@ export const fetchWrappedPhotoBytes = createServerFn({ method: "GET" })
     );
     if (!Number.isSafeInteger(id) || id <= 0)
       throw new Error("bad activity id");
-    return { year: yearOf(input), strava_activity_id: id };
+    return { ...riderInput(input), strava_activity_id: id };
   })
-  .handler(async ({ data }) => (await impl()).fetchWrappedPhotoBytesImpl(data));
+  .handler(async ({ data }) => {
+    if (data.preview) await assertAdmin();
+    return (await impl()).fetchWrappedPhotoBytesImpl(data);
+  });
 
 // --- Admin -------------------------------------------------------------------
 
