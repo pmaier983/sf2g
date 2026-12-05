@@ -6,6 +6,10 @@
  * of publishing, unless dismissed. Closing by any means records the dismissal
  * server-side, so it never auto-opens again on any device. The rider's own
  * profile has a per-year button (event `sf2g:open-wrapped`) that reopens it.
+ *
+ * Preview (`openWrapped(year, { preview: true })`, the admin-only "Preview as
+ * me" button on /wrapped-audit) opens the admin's own deck for an unpublished
+ * year with photos and sharing, but records no dismissal and no analytics.
  */
 import {
   useCallback,
@@ -30,9 +34,11 @@ import { browserShareEnv, deliverShare, renderSlidePng } from "./share";
 
 export const OPEN_WRAPPED_EVENT = "sf2g:open-wrapped";
 
-export function openWrapped(year: number) {
+export function openWrapped(year: number, opts: { preview?: boolean } = {}) {
   window.dispatchEvent(
-    new CustomEvent(OPEN_WRAPPED_EVENT, { detail: { year } }),
+    new CustomEvent(OPEN_WRAPPED_EVENT, {
+      detail: { year, preview: opts.preview === true },
+    }),
   );
 }
 
@@ -87,7 +93,10 @@ export function WrappedDialog({
   );
 }
 
-type OpenState = { year: number; source: "auto" | "button" } | null;
+type OpenState = {
+  year: number;
+  source: "auto" | "button" | "preview";
+} | null;
 
 export function WrappedModal() {
   const qc = useQueryClient();
@@ -103,12 +112,13 @@ export function WrappedModal() {
     enabled: mounted && !!user,
   });
   const year = open?.year ?? 0;
-  const { data } = useQuery({
-    ...myWrappedQueryOptions(year),
+  const preview = open?.source === "preview";
+  const { data, isLoading } = useQuery({
+    ...myWrappedQueryOptions(year, preview),
     enabled: !!open,
   });
   const { data: photoList } = useQuery({
-    ...myWrappedPhotosQueryOptions(year),
+    ...myWrappedPhotosQueryOptions(year, preview),
     enabled: !!open && !!data,
   });
   const photos = useMemo(
@@ -129,17 +139,28 @@ export function WrappedModal() {
   // Profile button / DevTools.
   useEffect(() => {
     const handler = (e: Event) => {
-      const y = Number((e as CustomEvent<{ year?: number }>).detail?.year);
-      if (Number.isInteger(y)) setOpen({ year: y, source: "button" });
+      const detail = (e as CustomEvent<{ year?: number; preview?: boolean }>)
+        .detail;
+      const y = Number(detail?.year);
+      if (Number.isInteger(y))
+        setOpen({ year: y, source: detail?.preview ? "preview" : "button" });
     };
     window.addEventListener(OPEN_WRAPPED_EVENT, handler);
     return () => window.removeEventListener(OPEN_WRAPPED_EVENT, handler);
   }, []);
 
+  // Analytics, keeping admin previews out of the rider numbers.
+  const track = useCallback(
+    (event: string, props: Record<string, unknown>) => {
+      if (!preview) trackEvent(event, props);
+    },
+    [preview],
+  );
+
   useEffect(() => {
     if (open && data)
-      trackEvent("wrapped_opened", { year: open.year, source: open.source });
-  }, [open, data]);
+      track("wrapped_opened", { year: open.year, source: open.source });
+  }, [open, data, track]);
 
   const dismiss = useMutation({
     mutationFn: async (y: number) => {
@@ -151,9 +172,11 @@ export function WrappedModal() {
 
   const close = useCallback(() => {
     if (!open) return;
-    const already = status?.find((s) => s.year === open.year)?.dismissed;
-    if (!already) dismiss.mutate(open.year);
-    trackEvent("wrapped_dismissed", { year: open.year, source: open.source });
+    if (open.source !== "preview") {
+      const already = status?.find((s) => s.year === open.year)?.dismissed;
+      if (!already) dismiss.mutate(open.year);
+      trackEvent("wrapped_dismissed", { year: open.year, source: open.source });
+    }
     setOpen(null);
   }, [open, status, dismiss]);
 
@@ -163,7 +186,12 @@ export function WrappedModal() {
       if (!data) return;
       setSharing(true);
       try {
-        await inlinePhotoForShare(card, data.year, data.backgrounds[key]);
+        await inlinePhotoForShare(
+          card,
+          data.year,
+          data.backgrounds[key],
+          preview,
+        );
         const blob = await renderSlidePng(card);
         const method = await deliverShare(
           blob,
@@ -175,11 +203,11 @@ export function WrappedModal() {
           const { toast } = await import("../Toast");
           toast.success("Image saved. Link to sf2ging.com copied.");
         }
-        trackEvent("wrapped_shared", { year: data.year, slide: key, method });
+        track("wrapped_shared", { year: data.year, slide: key, method });
       } catch {
         const { toast } = await import("../Toast");
         toast.error("Couldn't make the image. Try a screenshot instead.");
-        trackEvent("wrapped_shared", {
+        track("wrapped_shared", {
           year: data.year,
           slide: key,
           method: "failed",
@@ -188,7 +216,7 @@ export function WrappedModal() {
         setSharing(false);
       }
     },
-    [data],
+    [data, preview, track],
   );
 
   if (!mounted || !open) return null;
@@ -198,25 +226,32 @@ export function WrappedModal() {
       onClose={close}
       label={`SF2G Wrapped ${open.year}`}
     >
+      {preview && (
+        <div className="wr-audit-banner">Preview, only you can see this</div>
+      )}
       {data ? (
         <WrappedDeck
           data={data}
           photos={photos}
           onSlideView={(key, index) =>
-            trackEvent("wrapped_slide_viewed", {
+            track("wrapped_slide_viewed", {
               year: open.year,
               slide: key,
               index,
             })
           }
-          onComplete={() =>
-            trackEvent("wrapped_completed", { year: open.year })
-          }
+          onComplete={() => track("wrapped_completed", { year: open.year })}
           onShare={share}
           sharing={sharing}
         />
       ) : (
-        <div className="wr-loading">Loading your year…</div>
+        <div className="wr-loading">
+          {isLoading
+            ? "Loading your year…"
+            : preview
+              ? "No snapshot for you this year. Generate it first."
+              : "Loading your year…"}
+        </div>
       )}
     </WrappedDialog>
   );
@@ -230,13 +265,14 @@ async function inlinePhotoForShare(
   card: HTMLElement,
   year: number,
   activityId?: number,
+  preview = false,
 ) {
   const img = card.querySelector<HTMLImageElement>(".wr-bg__photo");
   if (!img || activityId == null || img.src.startsWith("data:")) return;
   try {
     const { fetchWrappedPhotoBytes } = await import("../../server/wrapped");
     const dataUrl = await fetchWrappedPhotoBytes({
-      data: { year, strava_activity_id: activityId },
+      data: { year, strava_activity_id: activityId, preview },
     });
     if (dataUrl) {
       img.src = dataUrl;

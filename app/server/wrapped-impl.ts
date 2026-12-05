@@ -60,8 +60,13 @@ export async function fetchMyWrappedStatusImpl(
   }));
 }
 
+/**
+ * `preview` (admin only: the wrapper in ./wrapped.ts calls assertAdmin()
+ * first) also returns the session rider's snapshot for an unpublished year,
+ * for "Preview as me" on /wrapped-audit. Still the session rider's own deck.
+ */
 export async function fetchMyWrappedImpl(
-  input: { year: number },
+  input: { year: number; preview?: boolean },
   deps: WrappedDeps = defaultWrappedDeps,
 ): Promise<WrappedData | null> {
   const userId = await deps.sessionUserId();
@@ -69,6 +74,7 @@ export async function fetchMyWrappedImpl(
   const { data, error } = await deps.db().rpc("wrapped_for_rider", {
     p_user: userId,
     p_year: input.year,
+    ...(input.preview ? { p_include_unpublished: true } : {}),
   });
   if (error) throw new Error(`wrapped_for_rider: ${error.message}`);
   return (data as unknown as WrappedData | null) ?? null;
@@ -268,7 +274,7 @@ async function stravaPhotoUrls(
 }
 
 export async function fetchMyWrappedPhotosImpl(
-  input: { year: number },
+  input: { year: number; preview?: boolean },
   deps: PhotoDeps = defaultPhotoDeps,
 ): Promise<WrappedPhotos[]> {
   const data = await fetchMyWrappedImpl(input, deps);
@@ -304,10 +310,13 @@ export async function fetchMyWrappedPhotosImpl(
  * that rider's own photo rides.
  */
 export async function fetchWrappedPhotoBytesImpl(
-  input: { year: number; strava_activity_id: number },
+  input: { year: number; strava_activity_id: number; preview?: boolean },
   deps: PhotoDeps = defaultPhotoDeps,
 ): Promise<string | null> {
-  const data = await fetchMyWrappedImpl({ year: input.year }, deps);
+  const data = await fetchMyWrappedImpl(
+    { year: input.year, preview: input.preview },
+    deps,
+  );
   if (!data || !photoRideIds(data).includes(input.strava_activity_id)) {
     return null;
   }
