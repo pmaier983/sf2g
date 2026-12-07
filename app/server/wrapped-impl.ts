@@ -339,3 +339,64 @@ export async function fetchWrappedPhotoBytesImpl(
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Ride notes: the Strava description of each memorable ride, fetched live with
+// the session rider's own token (descriptions are not synced). Never stored.
+// Any failure → no notes; the slide shows the stored details only.
+// ---------------------------------------------------------------------------
+
+export const MAX_NOTE_CHARS = 280;
+
+export interface WrappedRideNote {
+  strava_activity_id: number;
+  description: string;
+}
+
+/** Trim, collapse blank lines, cap the length on a word boundary. */
+export function cleanDescription(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const s = raw
+    .replace(/\s*\n\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!s) return null;
+  if (s.length <= MAX_NOTE_CHARS) return s;
+  const cut = s.slice(0, MAX_NOTE_CHARS);
+  const sp = cut.lastIndexOf(" ");
+  return `${(sp > MAX_NOTE_CHARS * 0.6 ? cut.slice(0, sp) : cut).trimEnd()}…`;
+}
+
+export async function fetchMyWrappedRideNotesImpl(
+  input: { year: number; preview?: boolean },
+  deps: PhotoDeps = defaultPhotoDeps,
+): Promise<WrappedRideNote[]> {
+  const data = await fetchMyWrappedImpl(input, deps);
+  const ids = (data?.memorable?.rides ?? [])
+    .map((r) => r.strava_activity_id)
+    .slice(0, 3);
+  if (!data || ids.length === 0) return [];
+  let token: string;
+  try {
+    token = await deps.token(data.rider.user_id);
+  } catch {
+    return [];
+  }
+  const notes = await Promise.all(
+    ids.map(async (id) => {
+      try {
+        const res = await deps.fetch(
+          `https://www.strava.com/api/v3/activities/${id}?include_all_efforts=false`,
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+        if (!res.ok) return null;
+        const body = (await res.json()) as { description?: unknown };
+        const description = cleanDescription(body.description);
+        return description ? { strava_activity_id: id, description } : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return notes.filter((n): n is WrappedRideNote => n !== null);
+}

@@ -6,6 +6,7 @@ import type {
   ArchetypeKey,
   BadgeKey,
   ImprovementKey,
+  LadderMetric,
   PodiumCategory,
   RouteKey,
   SlideKey,
@@ -87,6 +88,28 @@ export const SLIDE_EYEBROWS: Record<SlideKey, string> = {
   summary: "SF2G Wrapped",
 };
 
+/** Archetype leaderboard titles; `{Route}` is the rider's main route. */
+export const LADDER_TITLES: Record<LadderMetric, string> = {
+  partners: "Most riding partners",
+  speed: "Fastest on {Route}",
+  start_minute: "Earliest on {Route}",
+  hmbw_rides: "Most Half Moon Bayways",
+  routes: "Most routes ridden",
+  welcome_rides: "Most rides with first-years",
+  rides_gained: "Biggest comeback",
+  weeks: "Most weeks ridden",
+  solo_rides: "Most solo SF2Gs",
+  first_year_rides: "Most SF2Gs in a first year",
+  route_rides: "Most rides on {Route}",
+};
+
+export function ladderTitle(
+  metric: LadderMetric,
+  route: string | null,
+): string {
+  return LADDER_TITLES[metric].replaceAll("{Route}", routeName(route));
+}
+
 export const BADGE_TITLES: Record<BadgeKey, string> = {
   top_10: "Certified SF2Ger",
   majority: "Certified SF2Ger",
@@ -135,7 +158,7 @@ export const IMPROVEMENT_LABELS: Record<ImprovementKey, string> = {
 
 export const COPY = {
   pullerChip: "tow truck",
-  scenicChip: "coffee pace",
+  scenicChip: "chill buddy",
   epicCrazy: "This does not count as a commute.",
   epicBig: "Way past your usual commute.",
   epicLongest: "Your longest SF2G of the year.",
@@ -145,7 +168,7 @@ export const COPY = {
     `Yes. ${n === 1 ? "One way" : `${numberWord(n)} ways`}.`,
   firstFullYear: "Your first full year",
   shortSummary: "Come ride more in the new year. The bunch leaves at dawn.",
-  shareText: (year: number) => `My SF2G Wrapped ${year} — sf2ging.com`,
+  shareText: (year: number) => `My SF2G Wrapped ${year}: sf2ging.com`,
 };
 
 function numberWord(n: number): string {

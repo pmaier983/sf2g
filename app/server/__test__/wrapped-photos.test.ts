@@ -6,7 +6,10 @@ import { describe, expect, it, vi } from "vitest";
 import fixture from "../../test/wrapped-fixture.json";
 import type { WrappedData } from "../../lib/wrapped";
 import {
+  cleanDescription,
   fetchMyWrappedPhotosImpl,
+  fetchMyWrappedRideNotesImpl,
+  MAX_NOTE_CHARS,
   fetchWrappedPhotoBytesImpl,
   MAX_PHOTO_RIDES,
   photoRideIds,
@@ -143,5 +146,66 @@ describe("fetchWrappedPhotoBytesImpl", () => {
         d,
       ),
     ).toBeNull();
+  });
+});
+
+describe("fetchMyWrappedRideNotesImpl", () => {
+  const notesFetch = (descriptions: Record<number, unknown>) =>
+    vi.fn(async (u: string | URL | Request) => {
+      const id = Number(String(u).split("/activities/")[1].split("?")[0]);
+      return id in descriptions
+        ? new Response(JSON.stringify({ description: descriptions[id] }))
+        : new Response("nope", { status: 404 });
+    });
+
+  it("returns the Strava description of each memorable ride, at most 3", async () => {
+    const data = withRides(5);
+    const ids = data.memorable!.rides.map((r) => r.strava_activity_id);
+    const fetchFn = notesFetch({
+      [ids[0]]: "Headwind\n\n all the way.",
+      [ids[1]]: "",
+      [ids[2]]: null,
+    });
+    const { d } = deps(data, { fetch: fetchFn as unknown as typeof fetch });
+    expect(await fetchMyWrappedRideNotesImpl({ year: 2026 }, d)).toEqual([
+      { strava_activity_id: ids[0], description: "Headwind all the way." },
+    ]);
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+    expect(String(fetchFn.mock.calls[0][0])).toContain(`/activities/${ids[0]}`);
+  });
+
+  it("returns [] without a session or a token, without calling Strava", async () => {
+    const fetchFn = notesFetch({});
+    const noSession = deps(withRides(3), {
+      sessionUserId: async () => null,
+      fetch: fetchFn as unknown as typeof fetch,
+    });
+    expect(
+      await fetchMyWrappedRideNotesImpl({ year: 2026 }, noSession.d),
+    ).toEqual([]);
+    const noToken = deps(withRides(3), {
+      token: async () => {
+        throw new Error("revoked");
+      },
+      fetch: fetchFn as unknown as typeof fetch,
+    });
+    expect(
+      await fetchMyWrappedRideNotesImpl({ year: 2026 }, noToken.d),
+    ).toEqual([]);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("cleanDescription", () => {
+  it("collapses whitespace and drops empty or non-string values", () => {
+    expect(cleanDescription("  a\n\n  b  ")).toBe("a b");
+    expect(cleanDescription("   ")).toBeNull();
+    expect(cleanDescription(42)).toBeNull();
+  });
+
+  it("caps long descriptions on a word boundary", () => {
+    const out = cleanDescription("word ".repeat(200))!;
+    expect(out.length).toBeLessThanOrEqual(MAX_NOTE_CHARS + 1);
+    expect(out.endsWith("word…")).toBe(true);
   });
 });

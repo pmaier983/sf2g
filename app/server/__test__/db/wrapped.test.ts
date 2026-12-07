@@ -592,11 +592,20 @@ describe("2030 scenario", () => {
   it("applies archetype precedence and the part-time subline", async () => {
     expect(a.archetype.key).toBe("route_hero");
     expect(a.archetype.secondary).toBe("route_royalty");
-    expect(a.archetype.ladder?.[0]).toMatchObject({
+    // One leaderboard per archetype shown, ranked by what earned it.
+    expect(a.archetype.ladders.map((l) => [l.archetype, l.metric])).toEqual([
+      ["route_hero", "speed"],
+      ["route_royalty", "route_rides"],
+    ]);
+    expect(a.archetype.ladders[1].rows[0]).toMatchObject({
       user_id: U.a,
       rank: 1,
       me: true,
     });
+    for (const l of a.archetype.ladders) {
+      expect(l.rows.length).toBeGreaterThanOrEqual(2);
+      expect(l.rows.some((r) => r.me)).toBe(true);
+    }
     const d = (await compute(U.d))!;
     expect(d.archetype.key).toBe("fresh_legs");
     expect(d.yoy).toBeNull();
@@ -644,6 +653,10 @@ describe("2030 scenario", () => {
     expect(a.memorable!.rides[0].reasons).toEqual(
       expect.arrayContaining(["epic", "longest", "first_on_route"]),
     );
+    expect(a.memorable!.rides[0]).toMatchObject({
+      elevation_meters: expect.any(Number),
+      moving_seconds: epicRide.moving_time_seconds,
+    });
   });
 
   it("shows fitness progress within the year", () => {

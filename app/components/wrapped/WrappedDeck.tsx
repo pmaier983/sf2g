@@ -16,6 +16,8 @@ export interface WrappedDeckProps {
   data: WrappedData;
   /** strava_activity_id → photo URLs (rider mode only) */
   photos?: Map<number, string[]>;
+  /** strava_activity_id → Strava description (rider mode only) */
+  notes?: Map<number, string>;
   /** false in audit mode: names are plain text */
   links?: boolean;
   onSlideView?: (key: SlideKey, index: number) => void;
@@ -49,6 +51,7 @@ export function slideBackground(
 export function WrappedDeck({
   data,
   photos,
+  notes,
   links = true,
   onSlideView,
   onComplete,
@@ -112,7 +115,10 @@ export function WrappedDeck({
 
   const Slide = SLIDE_COMPONENTS[key];
   const bg = slideBackground(data, key, photos);
-  const dense = key === "yoy" || key === "podiums";
+  const dense =
+    key === "yoy" ||
+    key === "podiums" ||
+    (key === "archetype" && (data.archetype.ladders?.length ?? 0) > 1);
 
   return (
     <div className="wr-deck" onKeyDown={onKeyDown}>
@@ -154,7 +160,7 @@ export function WrappedDeck({
           aria-label={`${SLIDE_EYEBROWS[key]} (${index + 1} of ${slides.length})`}
           aria-live="polite"
         >
-          <Slide data={data} unit={unit} links={links} />
+          <Slide data={data} unit={unit} links={links} notes={notes} />
         </section>
         <footer className="wr-mark">
           <b>SF2G WRAPPED</b>

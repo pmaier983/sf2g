@@ -310,6 +310,25 @@
   margin: 0 0 4px;
   font-size: 12px;
 }
+.wr-memo__name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wr-ink);
+}
+.wr-memo__note {
+  margin: 2px 0;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--wr-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wr-ladder + .wr-ladder {
+  margin-top: 8px;
+}
 
 .wr-table {
   width: 100%;

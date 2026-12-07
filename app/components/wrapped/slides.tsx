@@ -8,6 +8,7 @@ import type { UnitSystem } from "../UnitToggle";
 import type {
   Badge,
   FitnessHeadline,
+  LadderMetric,
   Podium,
   WrappedData,
   YoyRow,
@@ -18,6 +19,7 @@ import {
   BADGE_TITLES,
   COPY,
   IMPROVEMENT_LABELS,
+  ladderTitle,
   MEMORABLE_REASONS,
   PODIUM_TITLES,
   routeName,
@@ -41,6 +43,8 @@ export interface SlideProps {
   unit: UnitSystem;
   /** false in audit mode and share images: names are plain text */
   links: boolean;
+  /** strava_activity_id → Strava description, fetched live (rider mode only) */
+  notes?: Map<number, string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -119,6 +123,23 @@ function badgeReason(b: Badge, unit: UnitSystem): string {
   return `${pctLabel} by ${basis}: #${b.rank} of ${b.of} riders`;
 }
 
+export function ladderValue(
+  metric: LadderMetric,
+  v: number,
+  unit: UnitSystem,
+): string {
+  switch (metric) {
+    case "speed":
+      return f.speed(v, unit);
+    case "start_minute":
+      return f.clock(v);
+    case "rides_gained":
+      return `+${f.int(v)}`;
+    default:
+      return f.int(v);
+  }
+}
+
 export function ArchetypeSlide({ data, unit, links }: SlideProps) {
   const a = data.archetype;
   const s = data.share_of_riding;
@@ -137,26 +158,26 @@ export function ArchetypeSlide({ data, unit, links }: SlideProps) {
         </p>
       )}
       <p>{archetypeBlurb(a.key, a.route)}</p>
-      {a.ladder && a.ladder.length > 0 && (
-        <div
-          className="wr-ladder"
-          aria-label={`Most rides on ${routeName(a.route)}`}
-        >
-          <p className="wr-label">Most rides on {routeName(a.route)}</p>
-          {a.ladder.map((r) => (
-            <div
-              key={r.user_id}
-              className={`wr-row${r.me ? " wr-row--me" : ""}`}
-            >
-              <span className="wr-row__who">
-                <Medal rank={r.rank} />
-                {r.me ? <b>You</b> : <Rider person={r} linked={links} />}
-              </span>
-              <span>{r.value}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {(a.ladders ?? []).map((l) => {
+        const title = ladderTitle(l.metric, l.route);
+        return (
+          <div className="wr-ladder" aria-label={title} key={l.archetype}>
+            <p className="wr-label">{title}</p>
+            {l.rows.map((r) => (
+              <div
+                key={r.user_id}
+                className={`wr-row${r.me ? " wr-row--me" : ""}`}
+              >
+                <span className="wr-row__who">
+                  <Medal rank={r.rank} />
+                  {r.me ? <b>You</b> : <Rider person={r} linked={links} />}
+                </span>
+                <span>{ladderValue(l.metric, r.value, unit)}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
       {badge ? (
         <div className="wr-certified">
           <Seal />
@@ -570,13 +591,13 @@ export function CrewSlide({ data, unit, links }: SlideProps) {
           With {data.puller.partner.name.split(" ")[0]} you rode{" "}
           {f.speed(data.puller.delta_mps, unit)} faster.
           {data.scenic &&
-            ` With ${data.scenic.partner.name.split(" ")[0]}, ${f.speed(-data.scenic.delta_mps, unit)} slower — time to enjoy the view.`}
+            ` With ${data.scenic.partner.name.split(" ")[0]}, ${f.speed(-data.scenic.delta_mps, unit)} slower. Time to enjoy the view.`}
         </p>
       )}
       {!data.puller && data.scenic && (
         <p className="wr-sub">
           With {data.scenic.partner.name.split(" ")[0]} you rode{" "}
-          {f.speed(-data.scenic.delta_mps, unit)} slower — time to enjoy the
+          {f.speed(-data.scenic.delta_mps, unit)} slower. Time to enjoy the
           view.
         </p>
       )}
@@ -617,7 +638,27 @@ export function CrewSlide({ data, unit, links }: SlideProps) {
 // ---------------------------------------------------------------------------
 // 7. Memorable
 // ---------------------------------------------------------------------------
-export function MemorableSlide({ data, unit }: SlideProps) {
+/** "10 riders · 2,520 ft · 2:26 · fastest on the route" */
+export function memorableDetails(
+  r: NonNullable<WrappedData["memorable"]>["rides"][number],
+  unit: UnitSystem,
+): string {
+  return [
+    r.group_size > 1 ? `${r.group_size} riders` : "Solo",
+    r.elevation_meters ? `${f.elevation(r.elevation_meters, unit)} up` : null,
+    r.moving_seconds ? `${f.hmm(r.moving_seconds)} moving` : null,
+    r.kudos_count ? `${r.kudos_count} kudos` : null,
+    r.comment_count ? `${r.comment_count} comments` : null,
+    r.photo_count ? `${r.photo_count} photos` : null,
+    ...r.reasons
+      .filter((x) => !["kudos", "comments", "big_group", "photos"].includes(x))
+      .map((x) => MEMORABLE_REASONS[x]),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function MemorableSlide({ data, unit, notes }: SlideProps) {
   const m = data.memorable;
   if (!m || m.rides.length === 0) return null;
   const cheers = (m.kudos_total ?? 0) + (m.comment_total ?? 0);
@@ -629,31 +670,22 @@ export function MemorableSlide({ data, unit }: SlideProps) {
           `${routeName(m.rides[0].route)}, ${f.day(m.rides[0].ride_date)}`}
       </h2>
       <div className="wr-list">
-        {m.rides.map((r) => (
-          <div className="wr-memo" key={r.strava_activity_id}>
-            <div className="wr-row">
-              <span className="wr-row__who">
-                <b>{f.day(r.ride_date)}</b> {routeName(r.route)}
-              </span>
-              <span>{f.distance(r.distance_meters, unit)}</span>
+        {m.rides.map((r, i) => {
+          const note = notes?.get(r.strava_activity_id);
+          return (
+            <div className="wr-memo" key={r.strava_activity_id}>
+              <div className="wr-row">
+                <span className="wr-row__who">
+                  <b>{f.day(r.ride_date)}</b> {routeName(r.route)}
+                </span>
+                <span>{f.distance(r.distance_meters, unit)}</span>
+              </div>
+              {i > 0 && r.name && <p className="wr-memo__name">{r.name}</p>}
+              {note && <p className="wr-memo__note">{note}</p>}
+              <p className="wr-sub">{memorableDetails(r, unit)}</p>
             </div>
-            <p className="wr-sub">
-              {[
-                r.group_size > 1 ? `${r.group_size} riders` : null,
-                r.kudos_count ? `${r.kudos_count} kudos` : null,
-                r.comment_count ? `${r.comment_count} comments` : null,
-                ...r.reasons
-                  .filter(
-                    (x) =>
-                      !["kudos", "comments", "big_group", "photos"].includes(x),
-                  )
-                  .map((x) => MEMORABLE_REASONS[x]),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          </div>
-        ))}
+          );
+        })}
       </div>
       {cheers > 0 && (
         <p className="wr-sub">

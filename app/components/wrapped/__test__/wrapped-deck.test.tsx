@@ -64,7 +64,7 @@ function nulled(): WrappedData {
   d.effect = null;
   d.memorable = null;
   d.podiums = [];
-  d.archetype.ladder = null;
+  d.archetype.ladders = [];
   d.share_of_riding.badges = [];
   d.community.biggest_group = null;
   d.community.fitness_trend = null;
@@ -143,13 +143,37 @@ describe("WrappedDeck", () => {
     ]);
   });
 
-  it("shows the tow truck and coffee pace chips on the crew slide", async () => {
+  it("shows the tow truck and chill buddy chips on the crew slide", async () => {
     await mount(<WrappedDeck data={richest()} />);
     const crew = slidesFor(richest()).indexOf("crew");
     for (let i = 0; i < crew; i++)
       fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(deckText()).toContain("tow truck");
-    expect(deckText()).toContain("coffee pace");
+    expect(deckText()).toContain("chill buddy");
+    expect(deckText()).not.toContain("—");
+  });
+
+  it("shows a leaderboard for the main and the part-time archetype", async () => {
+    await mount(<WrappedDeck data={full} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).toContain("Part-time The Connector");
+    expect(deckText()).toContain("Most rides on Skyline");
+    expect(deckText()).toContain("Most riding partners");
+  });
+
+  it("shows each memorable ride's name, details and Strava description", async () => {
+    const notes = new Map([
+      [full.memorable!.rides[1].strava_activity_id, "Headwind all the way."],
+    ]);
+    await mount(<WrappedDeck data={full} notes={notes} />);
+    const memo = slidesFor(full).indexOf("memorable");
+    for (let i = 0; i < memo; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).toContain("Headwind all the way.");
+    expect(deckText()).toContain("2,520 ft up");
+    expect(deckText()).toContain("2:26 moving");
+    const second = full.memorable!.rides[1].name;
+    if (second) expect(deckText()).toContain(second);
   });
 
   it("renders with every optional block null", async () => {

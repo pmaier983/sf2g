@@ -22,6 +22,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { currentUserQueryOptions } from "../../queries/user";
 import {
+  myWrappedNotesQueryOptions,
   myWrappedPhotosQueryOptions,
   myWrappedQueryOptions,
   myWrappedStatusQueryOptions,
@@ -121,6 +122,17 @@ export function WrappedModal() {
     ...myWrappedPhotosQueryOptions(year, preview),
     enabled: !!open && !!data,
   });
+  const { data: noteList } = useQuery({
+    ...myWrappedNotesQueryOptions(year, preview),
+    enabled: !!open && !!data?.memorable,
+  });
+  const notes = useMemo(
+    () =>
+      new Map(
+        (noteList ?? []).map((n) => [n.strava_activity_id, n.description]),
+      ),
+    [noteList],
+  );
   const photos = useMemo(
     () => new Map((photoList ?? []).map((p) => [p.strava_activity_id, p.urls])),
     [photoList],
@@ -233,6 +245,7 @@ export function WrappedModal() {
         <WrappedDeck
           data={data}
           photos={photos}
+          notes={notes}
           onSlideView={(key, index) =>
             track("wrapped_slide_viewed", {
               year: open.year,
