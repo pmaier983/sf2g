@@ -60,6 +60,22 @@ export function wrappedForRiderQueryOptions(year: number, userId: string) {
   });
 }
 
+/** ['wrappedNotes', year] — Strava descriptions of the memorable rides; never stored. */
+export function myWrappedNotesQueryOptions(year: number, preview = false) {
+  return queryOptions({
+    queryKey: preview
+      ? (["wrappedNotes", year, "preview"] as const)
+      : (["wrappedNotes", year] as const),
+    queryFn: async () => {
+      const { fetchMyWrappedRideNotes } = await import("../server/wrapped");
+      return fetchMyWrappedRideNotes({ data: { year, preview } });
+    },
+    staleTime: Infinity,
+    gcTime: 3_600_000,
+    retry: false,
+  });
+}
+
 /** ['wrappedPhotos', year] — Strava photo URLs for the session rider; never stored server-side. */
 export function myWrappedPhotosQueryOptions(year: number, preview = false) {
   return queryOptions({

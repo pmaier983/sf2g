@@ -37,6 +37,7 @@ const trackEvent = vi.fn();
 vi.mock("../../../lib/analytics", () => ({ trackEvent }));
 
 const { WrappedDeck } = await import("../WrappedDeck");
+const { memorableDetails } = await import("../slides");
 const { WrappedModal, openWrapped } = await import("../WrappedModal");
 
 const full = fixture as unknown as WrappedData;
@@ -64,7 +65,7 @@ function nulled(): WrappedData {
   d.effect = null;
   d.memorable = null;
   d.podiums = [];
-  d.archetype.ladder = null;
+  d.archetype.ladders = [];
   d.share_of_riding.badges = [];
   d.community.biggest_group = null;
   d.community.fitness_trend = null;
@@ -143,13 +144,49 @@ describe("WrappedDeck", () => {
     ]);
   });
 
-  it("shows the tow truck and coffee pace chips on the crew slide", async () => {
+  it("shows the tow truck and chill buddy chips on the crew slide", async () => {
     await mount(<WrappedDeck data={richest()} />);
     const crew = slidesFor(richest()).indexOf("crew");
     for (let i = 0; i < crew; i++)
       fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(deckText()).toContain("tow truck");
-    expect(deckText()).toContain("coffee pace");
+    expect(deckText()).toContain("chill buddy");
+    expect(deckText()).not.toContain("—");
+  });
+
+  it("shows a leaderboard for the main and the part-time archetype", async () => {
+    const d = structuredClone(full);
+    d.archetype.secondary = "connector";
+    d.archetype.ladders.push({
+      archetype: "connector",
+      metric: "partners",
+      route: d.archetype.route,
+      lower_better: false,
+      rows: d.archetype.ladders[0].rows.map((r, i) => ({
+        ...r,
+        value: 14 - i,
+      })),
+    });
+    await mount(<WrappedDeck data={d} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).toContain("Part-time The Connector");
+    expect(deckText()).toContain("Most rides on Skyline");
+    expect(deckText()).toContain("Most riding partners");
+  });
+
+  it("shows each memorable ride's name, details and Strava description", async () => {
+    const second = full.memorable!.rides[1];
+    const notes = new Map([
+      [second.strava_activity_id, "Headwind all the way."],
+    ]);
+    await mount(<WrappedDeck data={full} notes={notes} />);
+    const memo = slidesFor(full).indexOf("memorable");
+    for (let i = 0; i < memo; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).toContain("Headwind all the way.");
+    expect(deckText()).toContain(memorableDetails(second, "mi"));
+    expect(memorableDetails(second, "mi")).toMatch(/ ft up · \d+:\d\d moving/);
+    if (second.name) expect(deckText()).toContain(second.name);
   });
 
   it("renders with every optional block null", async () => {

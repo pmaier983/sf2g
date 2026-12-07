@@ -53,6 +53,13 @@ export const fetchMyWrappedPhotos = createServerFn({ method: "GET" })
     return (await impl()).fetchMyWrappedPhotosImpl(data);
   });
 
+export const fetchMyWrappedRideNotes = createServerFn({ method: "GET" })
+  .inputValidator(riderInput)
+  .handler(async ({ data }) => {
+    if (data.preview) await assertAdmin();
+    return (await impl()).fetchMyWrappedRideNotesImpl(data);
+  });
+
 export const fetchWrappedPhotoBytes = createServerFn({ method: "GET" })
   .inputValidator((input: unknown) => {
     const id = Number(

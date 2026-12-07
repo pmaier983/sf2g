@@ -74,6 +74,29 @@ export interface LadderRow extends WrappedPerson {
   me: boolean;
 }
 
+/** What an archetype leaderboard ranks by (migration 060, wrapped_ladder). */
+export type LadderMetric =
+  | "partners"
+  | "speed"
+  | "start_minute"
+  | "hmbw_rides"
+  | "routes"
+  | "welcome_rides"
+  | "rides_gained"
+  | "weeks"
+  | "solo_rides"
+  | "first_year_rides"
+  | "route_rides";
+
+export interface ArchetypeLadder {
+  archetype: ArchetypeKey;
+  metric: LadderMetric;
+  route: RouteKey;
+  lower_better: boolean;
+  /** Top 3, plus the rider when lower. */
+  rows: LadderRow[];
+}
+
 export interface Archetype {
   key: ArchetypeKey;
   route: RouteKey;
@@ -81,8 +104,8 @@ export interface Archetype {
   route_rank: number | null;
   route_riders: number | null;
   route_rides: number | null;
-  /** Ranking by rides on the main route; null outside the top 10. */
-  ladder: LadderRow[] | null;
+  /** One leaderboard per archetype shown: main first, then part-time. */
+  ladders: ArchetypeLadder[];
 }
 
 export type BadgeKey = "top_10" | "majority" | "top_25";
@@ -302,6 +325,8 @@ export type MemorableReason =
   | "photos";
 
 export interface MemorableRide extends WrappedRideRef {
+  elevation_meters?: number;
+  moving_seconds?: number;
   kudos_count: number | null;
   comment_count: number | null;
   group_size: number;
