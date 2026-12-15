@@ -579,6 +579,9 @@ isOneToOne: false
 "compute_wrapped":
 { Args: { "p_cutoff"?: string,"p_user": string,"p_year": number }; Returns: Json
                            },
+"corridor_reference_candidates":
+{ Args: { "p_category": string,"p_limit"?: number }; Returns: Json
+                           },
 "dismiss_wrapped":
 { Args: { "p_user": string,"p_year": number }; Returns: boolean
                            },
