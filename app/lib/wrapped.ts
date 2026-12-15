@@ -88,11 +88,13 @@ export type LadderMetric =
   | "first_year_rides"
   | "route_rides"
   /** solo slide: no SF2G partner and Strava saw nobody else (migration 061) */
-  | "solo_both";
+  | "solo_both"
+  /** tow slide: riders this rider made >= 0.2 m/s faster (migration 066) */
+  | "tow_riders";
 
 export interface ArchetypeLadder {
-  /** The archetype it ranks, or "solo" for the solo slide's podium. */
-  archetype: ArchetypeKey | "solo";
+  /** The archetype it ranks, or the solo / tow slide's podium. */
+  archetype: ArchetypeKey | "solo" | "tow";
   metric: LadderMetric;
   route: RouteKey | null;
   lower_better: boolean;
@@ -112,6 +114,16 @@ export interface Solo {
   strava_known: number;
   both_solo: number;
   ladder: ArchetypeLadder | null;
+}
+
+/**
+ * Tow truck (migration 066): riders who rode >= 0.2 m/s faster with this
+ * rider than without (2+ shared rides; the puller chip's bar), and the
+ * leaderboard of that count. Only for riders with a crew.
+ */
+export interface Tow {
+  riders: number;
+  ladder: ArchetypeLadder;
 }
 
 export interface Archetype {
@@ -453,6 +465,7 @@ export type SlideKey =
   | "yoy"
   | "epic"
   | "crew"
+  | "tow"
   | "solo"
   | "memorable"
   | "podiums"
@@ -474,6 +487,8 @@ export interface WrappedData {
   puller: PaceBuddy | null;
   scenic: PaceBuddy | null;
   effect: Effect | null;
+  /** Absent on snapshots generated before migration 066. */
+  tow?: Tow | null;
   memorable: Memorable | null;
   /** Absent on snapshots generated before migration 061. */
   solo?: Solo | null;
@@ -493,7 +508,8 @@ export function slidesFor(d: WrappedData): SlideKey[] {
   if (!short && d.yoy) out.push("yoy");
   if (!short && d.epic) out.push("epic");
   if (d.crew) out.push("crew");
-  if (!short && d.solo) out.push("solo");
+  if (d.crew && d.tow) out.push("tow");
+  if (d.solo) out.push("solo");
   if (!short && d.memorable) out.push("memorable");
   if (!short && d.podiums.length > 0) out.push("podiums");
   out.push("community", "summary");

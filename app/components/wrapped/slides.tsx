@@ -687,8 +687,33 @@ export function CrewSlide({ data, unit, links }: SlideProps) {
 }
 
 // ---------------------------------------------------------------------------
-// 6b. Solo
+// 6b. Tow truck, 6c. Solo
 // ---------------------------------------------------------------------------
+/** Tow truck: how many riders went faster with you, and who pulled most. */
+export function TowSlide({ data, unit, links }: SlideProps) {
+  const t = data.tow;
+  if (!t) return null;
+  const me = t.ladder.rows.find((r) => r.me);
+  return (
+    <>
+      <p className="wr-eyebrow">{SLIDE_EYEBROWS.tow}</p>
+      {t.riders > 0 ? (
+        <>
+          <div className="wr-big">{f.int(t.riders)}</div>
+          <h2>rider{t.riders === 1 ? "" : "s"} went faster with you</h2>
+          {me && me.rank <= 3 && (
+            <p className="wr-flag">#{me.rank} tow truck in SF2G this year.</p>
+          )}
+        </>
+      ) : (
+        <h2>The tow trucks</h2>
+      )}
+      <p className="wr-sub">{COPY.towCaveat}</p>
+      <LadderPodium ladder={t.ladder} unit={unit} links={links} listMax={4} />
+    </>
+  );
+}
+
 export function SoloSlide({ data, unit, links }: SlideProps) {
   const s = data.solo;
   if (!s) return null;
@@ -698,6 +723,9 @@ export function SoloSlide({ data, unit, links }: SlideProps) {
       <p className="wr-eyebrow">{SLIDE_EYEBROWS.solo}</p>
       <div className="wr-big">{f.int(strava ? s.both_solo : s.sf2g_solo)}</div>
       <h2>solo SF2G{(strava ? s.both_solo : s.sf2g_solo) === 1 ? "" : "s"}</h2>
+      {(strava ? s.both_solo : s.sf2g_solo) === 0 && (
+        <p className="wr-flag">Not one SF2G alone. Always had company.</p>
+      )}
       <div className="wr-grid">
         <Stat
           value={`${f.int(s.sf2g_solo)} / ${f.int(s.rides)}`}
@@ -1006,6 +1034,7 @@ export const SLIDE_COMPONENTS = {
   yoy: YoySlide,
   epic: EpicSlide,
   crew: CrewSlide,
+  tow: TowSlide,
   solo: SoloSlide,
   memorable: MemorableSlide,
   podiums: PodiumsSlide,
