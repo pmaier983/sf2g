@@ -6,9 +6,11 @@
 import { Link } from "@tanstack/react-router";
 import type { UnitSystem } from "../UnitToggle";
 import type {
+  ArchetypeLadder,
   Badge,
   FitnessHeadline,
   LadderMetric,
+  LadderRow,
   Podium,
   WrappedData,
   YoyRow,
@@ -23,6 +25,7 @@ import {
   MEMORABLE_REASONS,
   PODIUM_TITLES,
   routeName,
+  SLIDE_EYEBROWS,
   YOY_LABELS,
 } from "../../lib/wrapped-copy";
 import * as f from "./format";
@@ -140,6 +143,65 @@ export function ladderValue(
   }
 }
 
+/**
+ * A leaderboard as a podium: 2nd, 1st, 3rd on steps with avatars, then the
+ * next `listMax` places as rows, then the rider's own row when lower.
+ */
+export function LadderPodium({
+  ladder,
+  unit,
+  links,
+  listMax,
+}: {
+  ladder: ArchetypeLadder;
+  unit: UnitSystem;
+  links: boolean;
+  listMax: number;
+}) {
+  const title = ladderTitle(ladder.metric, ladder.route);
+  const top = ladder.rows.slice(0, 3);
+  const rest = ladder.rows.slice(3);
+  const shown = rest.slice(0, listMax);
+  const me = rest.slice(listMax).find((r) => r.me);
+  const order = [top[1], top[0], top[2]].filter((r): r is LadderRow => !!r);
+  const value = (v: number) => ladderValue(ladder.metric, v, unit);
+  return (
+    <div className="wr-ladder" aria-label={title}>
+      <p className="wr-label">{title}</p>
+      <div className="wr-pod">
+        {order.map((r) => {
+          const place = top.indexOf(r) + 1;
+          return (
+            <div
+              key={r.user_id}
+              className={`wr-pod__col wr-pod__col--${place}${r.me ? " wr-pod__col--me" : ""}`}
+            >
+              <Avatar person={r} size={place === 1 ? 52 : 40} />
+              <span className="wr-pod__name">
+                {r.me ? <b>You</b> : <Rider person={r} linked={links} />}
+              </span>
+              <span className="wr-pod__value">{value(r.value)}</span>
+              <div className="wr-pod__step">
+                <Medal rank={r.rank} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {[...shown, ...(me ? [me] : [])].map((r) => (
+        <div key={r.user_id} className={`wr-row${r.me ? " wr-row--me" : ""}`}>
+          <span className="wr-row__who">
+            <Medal rank={r.rank} />
+            <Avatar person={r} size={22} />
+            {r.me ? <b>You</b> : <Rider person={r} linked={links} />}
+          </span>
+          <span>{value(r.value)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ArchetypeSlide({ data, unit, links }: SlideProps) {
   const a = data.archetype;
   const s = data.share_of_riding;
@@ -158,26 +220,16 @@ export function ArchetypeSlide({ data, unit, links }: SlideProps) {
         </p>
       )}
       <p>{archetypeBlurb(a.key, a.route)}</p>
-      {(a.ladders ?? []).map((l) => {
-        const title = ladderTitle(l.metric, l.route);
-        return (
-          <div className="wr-ladder" aria-label={title} key={l.archetype}>
-            <p className="wr-label">{title}</p>
-            {l.rows.map((r) => (
-              <div
-                key={r.user_id}
-                className={`wr-row${r.me ? " wr-row--me" : ""}`}
-              >
-                <span className="wr-row__who">
-                  <Medal rank={r.rank} />
-                  {r.me ? <b>You</b> : <Rider person={r} linked={links} />}
-                </span>
-                <span>{ladderValue(l.metric, r.value, unit)}</span>
-              </div>
-            ))}
-          </div>
-        );
-      })}
+      {(a.ladders ?? []).map((l) => (
+        <LadderPodium
+          key={l.archetype}
+          ladder={l}
+          unit={unit}
+          links={links}
+          // Two leaderboards share the card: podiums only (plus "You").
+          listMax={(a.ladders?.length ?? 0) > 1 ? 0 : 4}
+        />
+      ))}
       {badge ? (
         <div className="wr-certified">
           <Seal />
@@ -636,6 +688,38 @@ export function CrewSlide({ data, unit, links }: SlideProps) {
 }
 
 // ---------------------------------------------------------------------------
+// 6b. Solo
+// ---------------------------------------------------------------------------
+export function SoloSlide({ data, unit, links }: SlideProps) {
+  const s = data.solo;
+  if (!s) return null;
+  const strava = s.strava_known > 0;
+  return (
+    <>
+      <p className="wr-eyebrow">{SLIDE_EYEBROWS.solo}</p>
+      <div className="wr-big">{f.int(strava ? s.both_solo : s.sf2g_solo)}</div>
+      <h2>solo SF2G{(strava ? s.both_solo : s.sf2g_solo) === 1 ? "" : "s"}</h2>
+      <div className="wr-grid">
+        <Stat
+          value={`${f.int(s.sf2g_solo)} / ${f.int(s.rides)}`}
+          label="no other SF2G rider"
+        />
+        {strava && (
+          <Stat
+            value={`${f.int(s.strava_solo)} / ${f.int(s.strava_known)}`}
+            label="Strava saw nobody else"
+          />
+        )}
+      </div>
+      <p className="wr-sub">{COPY.soloCaveat}</p>
+      {s.ladder && (
+        <LadderPodium ladder={s.ladder} unit={unit} links={links} listMax={3} />
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // 7. Memorable
 // ---------------------------------------------------------------------------
 /** "10 riders · 2,520 ft · 2:26 · fastest on the route" */
@@ -923,6 +1007,7 @@ export const SLIDE_COMPONENTS = {
   yoy: YoySlide,
   epic: EpicSlide,
   crew: CrewSlide,
+  solo: SoloSlide,
   memorable: MemorableSlide,
   podiums: PodiumsSlide,
   community: CommunitySlide,

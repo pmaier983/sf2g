@@ -86,15 +86,32 @@ export type LadderMetric =
   | "weeks"
   | "solo_rides"
   | "first_year_rides"
-  | "route_rides";
+  | "route_rides"
+  /** solo slide: no SF2G partner and Strava saw nobody else (migration 061) */
+  | "solo_both";
 
 export interface ArchetypeLadder {
-  archetype: ArchetypeKey;
+  /** The archetype it ranks, or "solo" for the solo slide's podium. */
+  archetype: ArchetypeKey | "solo";
   metric: LadderMetric;
-  route: RouteKey;
+  route: RouteKey | null;
   lower_better: boolean;
-  /** Top 3, plus the rider when lower. */
+  /** Top 10 (top 3 before migration 061), plus the rider when lower. */
   rows: LadderRow[];
+}
+
+/**
+ * Riding alone (migration 061). Two views, neither proof: no other SF2G
+ * rider's ride paired with it, and Strava's athlete_count = 1 (nobody else on
+ * Strava matched, SF2G or not). Strava counts are over `strava_known` rides.
+ */
+export interface Solo {
+  rides: number;
+  sf2g_solo: number;
+  strava_solo: number;
+  strava_known: number;
+  both_solo: number;
+  ladder: ArchetypeLadder | null;
 }
 
 export interface Archetype {
@@ -414,7 +431,9 @@ export type WrappedFlag =
   | "extreme_distance"
   | "extreme_speed"
   | "no_photos"
-  | "name_missing";
+  | "name_missing"
+  /** Mussel Rock hidden: segment efforts missing for > 10 % of Skyline rides */
+  | "mussel_rock_partial";
 
 export const WRAPPED_FLAGS: WrappedFlag[] = [
   "short_deck",
@@ -426,6 +445,7 @@ export const WRAPPED_FLAGS: WrappedFlag[] = [
   "extreme_speed",
   "no_photos",
   "name_missing",
+  "mussel_rock_partial",
 ];
 
 export type SlideKey =
@@ -435,6 +455,7 @@ export type SlideKey =
   | "yoy"
   | "epic"
   | "crew"
+  | "solo"
   | "memorable"
   | "podiums"
   | "community"
@@ -456,6 +477,8 @@ export interface WrappedData {
   scenic: PaceBuddy | null;
   effect: Effect | null;
   memorable: Memorable | null;
+  /** Absent on snapshots generated before migration 061. */
+  solo?: Solo | null;
   podiums: Podium[];
   community: Community;
   /** slide key -> strava_activity_id whose photo sits behind it */
@@ -472,6 +495,7 @@ export function slidesFor(d: WrappedData): SlideKey[] {
   if (!short && d.yoy) out.push("yoy");
   if (!short && d.epic) out.push("epic");
   if (d.crew) out.push("crew");
+  if (!short && d.solo) out.push("solo");
   if (!short && d.memorable) out.push("memorable");
   if (!short && d.podiums.length > 0) out.push("podiums");
   out.push("community", "summary");

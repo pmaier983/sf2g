@@ -74,6 +74,19 @@ export const fetchWrappedPhotoBytes = createServerFn({ method: "GET" })
     return (await impl()).fetchWrappedPhotoBytesImpl(data);
   });
 
+export const fetchWrappedAvatarBytes = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => {
+    const raw = (input as { urls?: unknown }).urls;
+    const urls = (Array.isArray(raw) ? raw : [])
+      .filter((u): u is string => typeof u === "string" && u.length < 1000)
+      .slice(0, 50);
+    return { ...riderInput(input), urls };
+  })
+  .handler(async ({ data }) => {
+    if (data.preview) await assertAdmin();
+    return (await impl()).fetchWrappedAvatarBytesImpl(data);
+  });
+
 // --- Admin -------------------------------------------------------------------
 
 export const generateWrapped = createServerFn({ method: "POST" })
@@ -92,6 +105,13 @@ export const publishWrapped = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await assertAdmin();
     return (await impl()).publishWrappedImpl(data);
+  });
+
+export const refreshWrappedStrava = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
+  .handler(async ({ data }) => {
+    await assertAdmin();
+    return (await impl()).refreshWrappedStravaImpl(data);
   });
 
 export const fetchWrappedYears = createServerFn({ method: "GET" }).handler(

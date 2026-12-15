@@ -64,6 +64,7 @@ function nulled(): WrappedData {
   d.scenic = null;
   d.effect = null;
   d.memorable = null;
+  d.solo = null;
   d.podiums = [];
   d.archetype.ladders = [];
   d.share_of_riding.badges = [];
@@ -137,6 +138,7 @@ describe("WrappedDeck", () => {
       "yoy",
       "epic",
       "crew",
+      "solo",
       "memorable",
       "podiums",
       "community",
@@ -172,6 +174,81 @@ describe("WrappedDeck", () => {
     expect(deckText()).toContain("Part-time The Connector");
     expect(deckText()).toContain("Most rides on Skyline");
     expect(deckText()).toContain("Most riding partners");
+  });
+
+  it("draws the leaderboard as a 1-2-3 podium with avatars, then a list", async () => {
+    await mount(<WrappedDeck data={full} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const ladder = full.archetype.ladders[0];
+    const cols = [...document.querySelectorAll(".wr-pod__col")];
+    // 2nd, 1st, 3rd from left to right.
+    expect(cols.map((c) => c.className.match(/wr-pod__col--(\d)/)![1])).toEqual(
+      ["2", "1", "3"],
+    );
+    for (const c of cols) expect(c.querySelector(".wr-avatar")).not.toBeNull();
+    // One ladder: up to 4 more places as rows.
+    const rows = document.querySelectorAll(".wr-ladder .wr-row");
+    expect(rows.length).toBe(Math.min(4, ladder.rows.length - 3));
+  });
+
+  it("loads avatars without a CORS request and falls back to the initial", async () => {
+    const d = structuredClone(full);
+    d.archetype.ladders[0].rows[1].avatar_url =
+      "https://dgalywyr863hv.cloudfront.net/pictures/athletes/1/large.jpg";
+    await mount(<WrappedDeck data={d} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const img = document.querySelector<HTMLImageElement>(
+      'img.wr-avatar[src^="https://dgalywyr863hv"]',
+    )!;
+    expect(img.hasAttribute("crossorigin")).toBe(false);
+    fireEvent.error(img);
+    expect(
+      document.querySelector('img.wr-avatar[src^="https://dgalywyr863hv"]'),
+    ).toBeNull();
+    expect(
+      document.querySelectorAll(".wr-avatar--empty").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("calls out solo SF2Gs from SF2G and Strava, with a podium", async () => {
+    const d = structuredClone(full);
+    d.solo = {
+      rides: 20,
+      sf2g_solo: 12,
+      strava_solo: 7,
+      strava_known: 15,
+      both_solo: 6,
+      ladder: { ...d.solo!.ladder!, metric: "solo_both" },
+    };
+    await mount(<WrappedDeck data={d} />);
+    const at = slidesFor(d).indexOf("solo");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(slideKey()).toBe("solo");
+    const text = deckText();
+    expect(text).toContain("6solo SF2Gs");
+    expect(text).toContain("12 / 20");
+    expect(text).toContain("7 / 15");
+    expect(text).toContain("Nobody can know for sure");
+    expect(text).toContain("Most solo SF2Gs");
+    expect(document.querySelectorAll(".wr-pod__col").length).toBe(3);
+  });
+
+  it("shows only the SF2G count when Strava has no group data yet", async () => {
+    const d = structuredClone(full);
+    d.solo = {
+      ...d.solo!,
+      sf2g_solo: 9,
+      strava_known: 0,
+      strava_solo: 0,
+      both_solo: 0,
+    };
+    await mount(<WrappedDeck data={d} />);
+    const at = slidesFor(d).indexOf("solo");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).toContain("9solo SF2Gs");
+    expect(deckText()).not.toContain("Strava saw nobody else");
   });
 
   it("shows each memorable ride's name, details and Strava description", async () => {

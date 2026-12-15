@@ -82,6 +82,7 @@ export const SLIDE_EYEBROWS: Record<SlideKey, string> = {
   yoy: "This year vs last",
   epic: "What the hell did you do?",
   crew: "Your crew",
+  solo: "Riding solo",
   memorable: "Most memorable rides",
   podiums: "Podiums",
   community: "The community",
@@ -101,6 +102,7 @@ export const LADDER_TITLES: Record<LadderMetric, string> = {
   solo_rides: "Most solo SF2Gs",
   first_year_rides: "Most SF2Gs in a first year",
   route_rides: "Most rides on {Route}",
+  solo_both: "Most solo SF2Gs",
 };
 
 export function ladderTitle(
@@ -164,6 +166,8 @@ export const COPY = {
   epicLongest: "Your longest SF2G of the year.",
   weirdRoutes: "You did the weird ones. Why would you do this to yourself?",
   musselPr: "You beat the Rock",
+  soloCaveat:
+    "Nobody can know for sure: SF2G only sees riders on SF2G, and Strava only sees people who recorded the ride.",
   fitnessYes: (n: number) =>
     `Yes. ${n === 1 ? "One way" : `${numberWord(n)} ways`}.`,
   firstFullYear: "Your first full year",

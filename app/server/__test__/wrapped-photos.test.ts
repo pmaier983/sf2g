@@ -10,8 +10,11 @@ import {
   fetchMyWrappedPhotosImpl,
   fetchMyWrappedRideNotesImpl,
   MAX_NOTE_CHARS,
+  fetchWrappedAvatarBytesImpl,
   fetchWrappedPhotoBytesImpl,
   MAX_PHOTO_RIDES,
+  MAX_SHARE_AVATARS,
+  wrappedAvatarUrls,
   photoRideIds,
   type PhotoDeps,
 } from "../wrapped-impl";
@@ -207,5 +210,64 @@ describe("cleanDescription", () => {
     const out = cleanDescription("word ".repeat(200))!;
     expect(out.length).toBeLessThanOrEqual(MAX_NOTE_CHARS + 1);
     expect(out.endsWith("word…")).toBe(true);
+  });
+});
+
+describe("fetchWrappedAvatarBytesImpl", () => {
+  const avatar = (n: number) =>
+    `https://dgalywyr863hv.cloudfront.net/pictures/athletes/${n}/large.jpg`;
+  function withAvatars(n: number): WrappedData {
+    const d = structuredClone(base);
+    d.archetype.ladders[0].rows = Array.from({ length: n }, (_, i) => ({
+      ...d.archetype.ladders[0].rows[0],
+      user_id: `u${i}`,
+      avatar_url: avatar(i),
+    }));
+    return d;
+  }
+
+  it("collects every https avatar in the document", () => {
+    const urls = wrappedAvatarUrls(withAvatars(3));
+    expect([...urls].filter((u) => u.startsWith("https://dgalywyr"))).toEqual([
+      avatar(0),
+      avatar(1),
+      avatar(2),
+    ]);
+    for (const u of urls) expect(u.startsWith("https://")).toBe(true);
+  });
+
+  it("fetches only avatars from the rider's own Wrapped, as data URLs", async () => {
+    const { d, fetchFn } = deps(withAvatars(2));
+    const out = await fetchWrappedAvatarBytesImpl(
+      { year: 2026, urls: [avatar(0), "https://evil.test/x.png", avatar(0)] },
+      d,
+    );
+    expect(Object.keys(out)).toEqual([avatar(0)]);
+    expect(out[avatar(0)]).toMatch(/^data:image\/jpeg;base64,/);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn).toHaveBeenCalledWith(avatar(0));
+  });
+
+  it("caps the number of fetches and survives failures", async () => {
+    const data = withAvatars(MAX_SHARE_AVATARS + 5);
+    const { d, fetchFn } = deps(data, {
+      fetch: vi.fn(async () => new Response("nope", { status: 404 })) as never,
+    });
+    const urls = Array.from({ length: MAX_SHARE_AVATARS + 5 }, (_, i) =>
+      avatar(i),
+    );
+    expect(await fetchWrappedAvatarBytesImpl({ year: 2026, urls }, d)).toEqual(
+      {},
+    );
+    expect(d.fetch).toHaveBeenCalledTimes(MAX_SHARE_AVATARS);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("returns {} when the rider has no Wrapped", async () => {
+    const { d, fetchFn } = deps(null);
+    expect(
+      await fetchWrappedAvatarBytesImpl({ year: 2026, urls: [avatar(0)] }, d),
+    ).toEqual({});
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 });
