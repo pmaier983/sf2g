@@ -223,8 +223,6 @@ export type FitnessHeadline =
 
 export interface MusselRock {
   segment_id: number;
-  first_seconds: number;
-  first_date: string;
   best_seconds: number;
   best_date: string;
   best_strava_activity_id: number;

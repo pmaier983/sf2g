@@ -288,7 +288,7 @@ beforeAll(async () => {
         strava_access_token: "x",
         strava_refresh_token: "x",
         strava_token_expires_at: "2030-01-01T00:00:00Z",
-        segment_board_opt_in: OPTED_IN.has(id),
+        segment_board_hidden: !OPTED_IN.has(id),
         deauthorized_at: id === U.e ? "2025-01-01T00:00:00Z" : null,
       })),
     ),
@@ -349,28 +349,47 @@ beforeAll(async () => {
       }),
     );
   }
-  await check(
-    db.from("segment_efforts").insert(
-      MUSSEL.map(([user, date, secs, prRank], i) => {
-        const r = rides.find(
-          (x) =>
-            x.user_id === user &&
-            x.ride_date === date &&
-            x.route_category === "skyline",
-        )!;
-        return {
-          id: 1_800_000_000 + i,
-          segment_id: MUSSEL_ROCK_SEGMENT_ID,
-          user_id: user,
-          ride_id: r.id,
-          elapsed_time_seconds: secs,
-          moving_time_seconds: secs,
-          start_date: `${date}T14:30:00Z`,
-          pr_rank: prRank,
-        };
-      }),
-    ),
-  );
+  // segment_bests keeps each rider's best per year (migration 062), with how
+  // many efforts that year there were and how many Strava marked a PR.
+  const bests = new Map<string, Record<string, unknown>>();
+  MUSSEL.forEach(([user, date, secs, prRank], i) => {
+    const r = rides.find(
+      (x) =>
+        x.user_id === user &&
+        x.ride_date === date &&
+        x.route_category === "skyline",
+    )!;
+    const year = Number(date.slice(0, 4));
+    const key = `${user}:${year}`;
+    const prev = bests.get(key);
+    const pr = prRank === 1 ? 1 : 0;
+    if (!prev) {
+      bests.set(key, {
+        segment_id: MUSSEL_ROCK_SEGMENT_ID,
+        user_id: user,
+        year,
+        effort_id: 1_800_000_000 + i,
+        ride_id: r.id,
+        ride_date: date,
+        elapsed_time_seconds: secs,
+        effort_count: 1,
+        strava_pr_count: pr,
+        first_ride_date: date,
+      });
+      return;
+    }
+    prev.effort_count = (prev.effort_count as number) + 1;
+    prev.strava_pr_count = (prev.strava_pr_count as number) + pr;
+    if (secs < (prev.elapsed_time_seconds as number)) {
+      Object.assign(prev, {
+        effort_id: 1_800_000_000 + i,
+        ride_id: r.id,
+        ride_date: date,
+        elapsed_time_seconds: secs,
+      });
+    }
+  });
+  await check(db.from("segment_bests").insert([...bests.values()]));
   // Inserting rides marked their dates dirty; nothing should recompute them.
   await db
     .from("ride_pair_dirty_dates")
@@ -591,23 +610,21 @@ describe("2030 scenario", () => {
       [U.g, 800],
     ]);
     expect(m.rank).toBe(2);
-    // PRs are Strava's (pr_rank 1 on upload): 680, 650 and 640.
+    // PRs are Strava's (pr_rank 1 on upload): 680, 650 and 640. Only the
+    // year's best is stored (062), so the timeline shows that one.
     expect(a.fitness!.mussel_rock).toMatchObject({
-      first_seconds: 680,
       best_seconds: 640,
       efforts: 4,
       is_pr: true,
       new_bests: 3,
     });
+    expect(a.fitness!.mussel_rock).not.toHaveProperty("first_seconds");
     expect(
       a
         .fitness!.pr_timeline.items.filter((i) => i.kind === "mussel_rock")
         .map((i) => i.value),
-    ).toEqual([680, 650, 640]);
-    expect(a.fitness!.headline).toMatchObject({
-      key: "mussel_rock",
-      seconds: 40,
-    });
+    ).toEqual([640]);
+    expect(a.fitness!.headline?.key).not.toBe("mussel_rock");
   });
 
   it("trusts Strava's PR flag, not the efforts stored here", async () => {
@@ -729,8 +746,9 @@ describe("2030 scenario", () => {
     expect(f.watts_estimated).toBe(false);
     expect(f.by_month.length).toBeGreaterThanOrEqual(3);
     expect(f.improvements.map((i) => i.key)).toEqual(
-      expect.arrayContaining(["mussel_rock", "speed", "time_to_office"]),
+      expect.arrayContaining(["speed", "time_to_office"]),
     );
+    expect(f.improvements.map((i) => i.key)).not.toContain("mussel_rock");
     expect(f.vs_previous).not.toBeNull();
     expect(f.office?.company).toBe("apple");
   });
