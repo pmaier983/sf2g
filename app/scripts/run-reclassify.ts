@@ -42,7 +42,7 @@ async function main() {
   const { data: rides, error } = await supabase
     .from("rides")
     .select(
-      "id, name, summary_polyline, distance_meters, elevation_gain_meters, start_latlng, end_latlng, route_category, classification_confidence, classification_method, destination_company, destination_office, destination_distance_meters",
+      "id, user_id, name, summary_polyline, distance_meters, elevation_gain_meters, start_latlng, end_latlng, route_category, classification_confidence, classification_method, destination_company, destination_office, destination_distance_meters",
     )
     .order("created_at", { ascending: true });
 
@@ -59,6 +59,7 @@ async function main() {
 
   for (const ride of rides ?? []) {
     const routeResult = classifyRoute({
+      user_id: ride.user_id,
       summary_polyline: ride.summary_polyline,
       distance: ride.distance_meters,
       total_elevation_gain: ride.elevation_gain_meters,

@@ -57,6 +57,7 @@ export interface ReclassifyResult {
 /** Minimal ride shape for classification — avoids fetching strava_raw etc. */
 interface ClassifiableRide {
   id: string;
+  user_id: string;
   summary_polyline: string | null;
   distance_meters: number | null;
   elevation_gain_meters: number | null;
@@ -94,6 +95,7 @@ interface BatchUpdateEntry {
 /** Columns selected — excludes strava_raw and other unneeded data */
 const CLASSIFICATION_COLUMNS = [
   "id",
+  "user_id",
   "name",
   "summary_polyline",
   "distance_meters",
@@ -129,6 +131,7 @@ function reclassifyRide(ride: ClassifiableRide): {
 } | null {
   // Re-run route classification
   const routeResult = classifyRoute({
+    user_id: ride.user_id,
     summary_polyline: ride.summary_polyline,
     distance: ride.distance_meters,
     total_elevation_gain: ride.elevation_gain_meters,
@@ -309,6 +312,7 @@ export async function performReclassification(): Promise<ReclassifyResult> {
 
         // Classify the ride
         const routeResult = classifyRoute({
+          user_id: ride.user_id,
           summary_polyline: ride.summary_polyline,
           distance: ride.distance_meters,
           total_elevation_gain: ride.elevation_gain_meters,

@@ -37,6 +37,8 @@ export interface ClassificationResult {
  * This is a subset of the Strava activity summary.
  */
 export interface ClassifiableActivity {
+  /** Rider's users.id; only needed for per-rider start exceptions */
+  user_id?: string | null;
   /** Google encoded polyline string */
   summary_polyline?: string | null;
   /** Total distance in meters */
@@ -254,13 +256,45 @@ function decodeActivityPolyline(
     : [];
 }
 
+/**
+ * Riders whose usual start is outside SF but whose ride still counts as an
+ * SF2G when it starts at home and ends down the peninsula.
+ */
+const HOME_START_EXCEPTIONS: {
+  userId: string;
+  lat: number;
+  lng: number;
+  radiusMeters: number;
+}[] = [
+  // skid more (Strava 1669): Sausalito → Apple, through SF
+  {
+    userId: "ba50cb81-644b-4b8b-ba13-8c72252b3928",
+    lat: 37.8723,
+    lng: -122.502,
+    radiusMeters: 500,
+  },
+];
+
+function startsAtExceptedHome(activity: ClassifiableActivity): boolean {
+  const start = activity.start_latlng;
+  if (!activity.user_id || !start) return false;
+  return HOME_START_EXCEPTIONS.some(
+    (home) =>
+      home.userId === activity.user_id &&
+      haversineDistance(start[0], start[1], home.lat, home.lng) <=
+        home.radiusMeters,
+  );
+}
+
 function isCommutableTrack(
   activity: ClassifiableActivity,
   points: [number, number][],
 ): boolean {
-  if (getCommuteDirection(activity.start_latlng, activity.end_latlng) === null)
-    return false;
-  return !hasTransitLeg(points);
+  const isCommute =
+    getCommuteDirection(activity.start_latlng, activity.end_latlng) !== null ||
+    (startsAtExceptedHome(activity) &&
+      isInPeninsulaCorridor(activity.end_latlng));
+  return isCommute && !hasTransitLeg(points);
 }
 
 /**
