@@ -56,7 +56,7 @@ async function main() {
     const { data: rides, error } = await supabase
       .from("rides")
       .select(
-        "id, name, ride_date, summary_polyline, distance_meters, elevation_gain_meters, start_latlng, end_latlng, route_category",
+        "id, user_id, name, ride_date, summary_polyline, distance_meters, elevation_gain_meters, start_latlng, end_latlng, route_category",
       )
       .eq("route_category", "other")
       .order("ride_date", { ascending: false })
@@ -72,6 +72,7 @@ async function main() {
 
     for (const ride of rides) {
       const result = classifyRoute({
+        user_id: ride.user_id,
         summary_polyline: ride.summary_polyline,
         distance: ride.distance_meters,
         total_elevation_gain: ride.elevation_gain_meters,
@@ -112,6 +113,7 @@ async function main() {
     if (
       rides.every((r) => {
         const result = classifyRoute({
+          user_id: r.user_id,
           summary_polyline: r.summary_polyline,
           distance: r.distance_meters,
           total_elevation_gain: r.elevation_gain_meters,

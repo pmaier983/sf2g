@@ -977,3 +977,95 @@ describe("Route Classifier", () => {
     });
   });
 });
+
+// ===========================================================================
+// Per-rider start exception: skid more rides Sausalito → Apple
+// ===========================================================================
+
+describe("Sausalito start exception (skid more)", () => {
+  const SKID_USER_ID = "ba50cb81-644b-4b8b-ba13-8c72252b3928";
+  const HOME: [number, number] = [37.8723, -122.502];
+  const APPLE: [number, number] = [37.3334, -122.0109];
+  /** Sausalito → Golden Gate → SF → Skyline → Kings Mountain → Apple. */
+  const route = (start: [number, number]): [number, number][] => [
+    start,
+    [37.832, -122.48], // Golden Gate Bridge
+    [37.775, -122.438],
+    [37.72, -122.47],
+    [37.668433, -122.485198], // Skyline North gateway
+    [37.6, -122.42],
+    [37.54, -122.36],
+    [37.489, -122.3202], // Skyline South gateway
+    [37.43, -122.24],
+    [37.38, -122.13],
+    APPLE,
+  ];
+  const ride = (
+    start: [number, number],
+    userId: string | null,
+    end: [number, number] = APPLE,
+  ) => {
+    const points = route(start);
+    points[points.length - 1] = end;
+    return {
+      user_id: userId,
+      summary_polyline: polyline.encode(points),
+      distance: 100_000,
+      total_elevation_gain: 1_200,
+      start_latlng: start,
+      end_latlng: end,
+    };
+  };
+
+  it("counts their ride from home as an SF2G and classifies the route", () => {
+    expect(classifyRoute(ride(HOME, SKID_USER_ID))).toMatchObject({
+      category: "skyline",
+      method: "gateway",
+    });
+  });
+
+  it("allows a start up to 500 m from home", () => {
+    // ~400 m north of home
+    expect(
+      classifyRoute(ride([37.8759, -122.502], SKID_USER_ID)).category,
+    ).toBe("skyline");
+  });
+
+  it("does not apply more than 500 m from home", () => {
+    // ~700 m north of home
+    expect(
+      classifyRoute(ride([37.8786, -122.502], SKID_USER_ID)).category,
+    ).toBeNull();
+  });
+
+  it("does not apply to other riders", () => {
+    expect(classifyRoute(ride(HOME, "someone-else")).category).toBeNull();
+    expect(classifyRoute(ride(HOME, null)).category).toBeNull();
+  });
+
+  it("still needs the ride to end down the peninsula", () => {
+    // Home → SF only
+    expect(
+      classifyRoute(ride(HOME, SKID_USER_ID, [37.775, -122.438])).category,
+    ).toBeNull();
+  });
+
+  it("still rejects a ride with a train leg", () => {
+    const points: [number, number][] = [
+      HOME,
+      [37.832, -122.48],
+      [37.776, -122.394],
+      APPLE,
+    ];
+    expect(
+      classifyRoute({
+        user_id: SKID_USER_ID,
+        summary_polyline: polyline.encode(points),
+        distance: 70_000,
+        total_elevation_gain: 300,
+        start_latlng: HOME,
+        end_latlng: APPLE,
+      }).category,
+    ).toBeNull();
+  });
+});

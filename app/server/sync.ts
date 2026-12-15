@@ -85,6 +85,7 @@ export function activityToRideInsert(
   activity: StravaActivitySummary,
 ): RideInsert {
   const classification = classifyRoute({
+    user_id: userId,
     summary_polyline: activity.map?.summary_polyline,
     distance: activity.distance,
     total_elevation_gain: activity.total_elevation_gain,
