@@ -119,6 +119,7 @@ export function WrappedDeck({
     key === "yoy" ||
     key === "podiums" ||
     key === "solo" ||
+    key === "tow" ||
     (key === "archetype" && (data.archetype.ladders?.length ?? 0) > 1);
 
   return (

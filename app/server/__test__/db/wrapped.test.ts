@@ -568,6 +568,24 @@ describe("2030 scenario", () => {
     expect(chips[U.c]).toBe("scenic");
   });
 
+  it("counts the riders each rider tows, with a leaderboard", async () => {
+    // A rode 1.5 m/s faster with B (B tows A); B rode 1.0 m/s faster with A
+    // (8.5 vs 7.5 alone, A tows B). C rode at A's pace: tows nobody.
+    expect(a.tow?.riders).toBe(1);
+    const l = a.tow!.ladder;
+    expect(l).toMatchObject({ archetype: "tow", metric: "tow_riders" });
+    expect(l.rows.map((r) => [r.user_id, r.value, r.rank, r.me])).toEqual([
+      [U.a, 1, 1, true],
+      [U.b, 1, 1, false],
+    ]);
+    expect(JSON.stringify(l)).not.toContain(U.e);
+    expect(slidesFor(a).indexOf("tow")).toBe(slidesFor(a).indexOf("crew") + 1);
+    // C has a crew but tows nobody: the leaderboard, with 0 riders.
+    const c = (await compute(U.c))!;
+    expect(c.tow?.riders).toBe(0);
+    expect(c.tow?.ladder.rows.some((r) => r.user_id === U.c)).toBe(false);
+  });
+
   it("leaves the deauthorized rider out of every list", async () => {
     expect(await compute(U.e)).toBeNull();
     const json = JSON.stringify(a);
@@ -713,9 +731,13 @@ describe("2030 scenario", () => {
         "no_photos",
       ]),
     );
+    // Everyone gets the solo callout, even a short deck (migration 066).
+    expect(d.solo).toMatchObject({ rides: 1, sf2g_solo: 1 });
+    expect(d.tow ?? null).toBeNull();
     expect(slidesFor(d)).toEqual([
       "intro",
       "archetype",
+      "solo",
       "community",
       "summary",
     ]);

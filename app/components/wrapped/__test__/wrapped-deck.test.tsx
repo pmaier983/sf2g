@@ -14,7 +14,9 @@ import fixture from "../../../test/wrapped-fixture.json";
 import {
   shouldAutoOpen,
   slidesFor,
+  type ArchetypeLadder,
   type WrappedData,
+  type WrappedPerson,
 } from "../../../lib/wrapped";
 import { SLIDE_EYEBROWS } from "../../../lib/wrapped-copy";
 
@@ -51,7 +53,33 @@ function richest(): WrappedData {
   d.puller = { partner: b0, shared_rides: 5, delta_mps: 0.6 };
   d.scenic = { partner: b1, shared_rides: 4, delta_mps: -0.5 };
   d.effect = { riders: 3, avg_delta_mps: 0.2 };
+  d.tow = { riders: 4, ladder: towLadder(d) };
   return d;
+}
+
+/** A tow-truck leaderboard: the crew, with the rider 2nd. */
+function towLadder(d: WrappedData): ArchetypeLadder {
+  const [b0, b1, b2] = d.crew!.top;
+  const row = (p: WrappedPerson, value: number, rank: number, me = false) => ({
+    user_id: p.user_id,
+    name: p.name,
+    avatar_url: p.avatar_url,
+    value,
+    rank,
+    me,
+  });
+  return {
+    archetype: "tow",
+    metric: "tow_riders",
+    route: null,
+    lower_better: false,
+    rows: [
+      row(b0, 9, 1),
+      row(d.rider, 4, 2, true),
+      row(b1, 3, 3),
+      row(b2, 1, 4),
+    ],
+  };
 }
 
 function nulled(): WrappedData {
@@ -138,6 +166,7 @@ describe("WrappedDeck", () => {
       "yoy",
       "epic",
       "crew",
+      "tow",
       "solo",
       "memorable",
       "podiums",
@@ -154,6 +183,32 @@ describe("WrappedDeck", () => {
     expect(deckText()).toContain("tow truck");
     expect(deckText()).toContain("chill buddy");
     expect(deckText()).not.toContain("—");
+  });
+
+  it("calls out the tow truck with its podium", async () => {
+    const d = richest();
+    await mount(<WrappedDeck data={d} />);
+    const at = slidesFor(d).indexOf("tow");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(slideKey()).toBe("tow");
+    const text = deckText();
+    expect(text).toContain("4riders went faster with you");
+    expect(text).toContain("#2 tow truck in SF2G this year.");
+    expect(text).toContain("Tow trucks: riders pulled faster");
+    expect(document.querySelectorAll(".wr-pod__col").length).toBe(3);
+  });
+
+  it("shows the tow leaderboard without a count for a rider who tows nobody", async () => {
+    const d = richest();
+    const l = towLadder(d);
+    d.tow = { riders: 0, ladder: { ...l, rows: l.rows.filter((r) => !r.me) } };
+    await mount(<WrappedDeck data={d} />);
+    const at = slidesFor(d).indexOf("tow");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).toContain("The tow trucks");
+    expect(deckText()).not.toContain("went faster with you");
   });
 
   it("shows a leaderboard for the main and the part-time archetype", async () => {
