@@ -137,6 +137,24 @@ export async function generateWrappedImpl(
   return { remaining: data ?? 0 };
 }
 
+/**
+ * Queue the Strava re-fetches Wrapped depends on (migration 061): a history
+ * re-fetch per active rider (athlete_count, kudos, photo counts) and segment
+ * efforts for the year's unfetched Skyline rides (Mussel Rock). The sync
+ * drain works through them within Strava's rate limits.
+ */
+export async function refreshWrappedStravaImpl(
+  input: { year: number },
+  deps: WrappedDeps = defaultWrappedDeps,
+): Promise<{ backfill: number; segment_efforts: number }> {
+  const { data, error } = await deps
+    .db()
+    .rpc("admin_wrapped_refresh_strava", { p_year: input.year });
+  if (error) throw new Error(`admin_wrapped_refresh_strava: ${error.message}`);
+  const d = (data ?? {}) as { backfill?: number; segment_efforts?: number };
+  return { backfill: d.backfill ?? 0, segment_efforts: d.segment_efforts ?? 0 };
+}
+
 export async function publishWrappedImpl(
   input: { year: number; published: boolean },
   deps: WrappedDeps = defaultWrappedDeps,
@@ -324,20 +342,81 @@ export async function fetchWrappedPhotoBytesImpl(
     const token = await deps.token(data.rider.user_id);
     const [url] = await stravaPhotoUrls(deps, token, input.strava_activity_id);
     if (!url) return null;
-    const res = await deps.fetch(url);
-    if (!res.ok) return null;
-    const type = res.headers.get("content-type") ?? "image/jpeg";
-    if (!type.startsWith("image/")) return null;
-    const buf = new Uint8Array(await res.arrayBuffer());
-    if (buf.byteLength > 4_000_000) return null;
-    let bin = "";
-    for (let i = 0; i < buf.length; i += 0x8000) {
-      bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-    }
-    return `data:${type};base64,${btoa(bin)}`;
+    return await imageDataUrl(deps, url, 4_000_000);
   } catch {
     return null;
   }
+}
+
+/** An image URL as a data URL, or null when it is not a small enough image. */
+async function imageDataUrl(
+  deps: PhotoDeps,
+  url: string,
+  maxBytes: number,
+): Promise<string | null> {
+  const res = await deps.fetch(url);
+  if (!res.ok) return null;
+  const type = res.headers.get("content-type") ?? "image/jpeg";
+  if (!type.startsWith("image/")) return null;
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.byteLength > maxBytes) return null;
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) {
+    bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  }
+  return `data:${type};base64,${btoa(bin)}`;
+}
+
+/** At most this many avatars per share image (one subrequest each). */
+export const MAX_SHARE_AVATARS = 12;
+
+/** Every https avatar_url in a Wrapped document. */
+export function wrappedAvatarUrls(data: unknown): Set<string> {
+  const out = new Set<string>();
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        if (k === "avatar_url" && typeof x === "string") {
+          if (x.startsWith("https://")) out.add(x);
+        } else walk(x);
+      }
+    }
+  };
+  walk(data);
+  return out;
+}
+
+/**
+ * Avatars as data URLs, for share images: Strava's avatar host sends no CORS
+ * headers, so the canvas cannot read them directly. Only URLs that appear in
+ * the session rider's own Wrapped are fetched (no open proxy).
+ */
+export async function fetchWrappedAvatarBytesImpl(
+  input: { year: number; urls: string[]; preview?: boolean },
+  deps: PhotoDeps = defaultPhotoDeps,
+): Promise<Record<string, string>> {
+  const data = await fetchMyWrappedImpl(
+    { year: input.year, preview: input.preview },
+    deps,
+  );
+  if (!data) return {};
+  const allowed = wrappedAvatarUrls(data);
+  const urls = [...new Set(input.urls)]
+    .filter((u) => allowed.has(u))
+    .slice(0, MAX_SHARE_AVATARS);
+  const out: Record<string, string> = {};
+  await Promise.all(
+    urls.map(async (u) => {
+      try {
+        const d = await imageDataUrl(deps, u, 500_000);
+        if (d) out[u] = d;
+      } catch {
+        // leave this avatar out; the share image shows the initial
+      }
+    }),
+  );
+  return out;
 }
 
 // ---------------------------------------------------------------------------

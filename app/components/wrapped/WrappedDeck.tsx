@@ -118,6 +118,7 @@ export function WrappedDeck({
   const dense =
     key === "yoy" ||
     key === "podiums" ||
+    key === "solo" ||
     (key === "archetype" && (data.archetype.ladders?.length ?? 0) > 1);
 
   return (
@@ -137,7 +138,8 @@ export function WrappedDeck({
               className="wr-bg__photo"
               src={bg.photo}
               alt=""
-              crossOrigin="anonymous"
+              // No crossOrigin: Strava's photo host sends no CORS headers
+              // (share images inline the photo server-side instead).
               referrerPolicy="no-referrer"
               onError={(e) =>
                 ((e.currentTarget as HTMLImageElement).style.display = "none")

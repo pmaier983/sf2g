@@ -3,7 +3,7 @@
  * company glyphs, rider links and the monthly line chart.
  */
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { COMPANY_ICON_SVGS } from "../../lib/company-icons";
 import { COMPANY_COLORS, COMPANY_LABELS } from "../../lib/office-locations";
 import type { DestinationCompany } from "../../lib/database.types";
@@ -104,11 +104,13 @@ export function Avatar({
   person: WrappedPerson;
   size?: number;
 }) {
-  if (!person.avatar_url) {
+  // A broken or expired avatar URL falls back to the initial.
+  const [failed, setFailed] = useState(false);
+  if (!person.avatar_url || failed) {
     return (
       <span
         className="wr-avatar wr-avatar--empty"
-        style={{ width: size, height: size }}
+        style={{ width: size, height: size, fontSize: Math.round(size * 0.45) }}
       >
         {person.name.slice(0, 1)}
       </span>
@@ -121,8 +123,11 @@ export function Avatar({
       alt=""
       width={size}
       height={size}
-      crossOrigin="anonymous"
+      // No crossOrigin: Strava's avatar host sends no CORS headers, so a CORS
+      // request fails and the avatar never shows. Share images inline them
+      // through fetchWrappedAvatarBytes instead.
       referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
     />
   );
 }

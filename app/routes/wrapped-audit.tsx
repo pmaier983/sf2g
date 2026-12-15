@@ -7,10 +7,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  myWrappedPhotosQueryOptions,
   wrappedAuditQueryOptions,
   wrappedForRiderQueryOptions,
   wrappedYearsQueryOptions,
 } from "../queries/wrapped";
+import { currentUserQueryOptions } from "../queries/user";
 import {
   WRAPPED_FLAGS,
   type WrappedAuditRow,
@@ -136,6 +138,27 @@ function WrappedAuditPage() {
     }
   };
 
+  const refreshStrava = async () => {
+    if (
+      !window.confirm(
+        `Re-fetch every rider's ride history from Strava and the missing ${year} segment efforts? It fills Strava's solo count, kudos and photo counts, and Mussel Rock times. The sync queue works through it over hours to a few days, within Strava's rate limits. Regenerate everyone afterwards.`,
+      )
+    )
+      return;
+    setBusy("strava");
+    try {
+      const { refreshWrappedStrava } = await import("../server/wrapped");
+      const r = await refreshWrappedStrava({ data: { year } });
+      setMessage(
+        `Queued ${r.backfill} history re-fetches and ${r.segment_efforts} segment fetches.`,
+      );
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const viewingIndex = rows.findIndex((r) => r.user_id === viewing);
   const viewingRow = viewingIndex >= 0 ? rows[viewingIndex] : null;
 
@@ -206,6 +229,14 @@ function WrappedAuditPage() {
           onClick={() => openWrapped(year, { preview: true })}
         >
           Preview as me
+        </button>
+        <button
+          className="btn btn--ghost btn--sm"
+          disabled={!!busy}
+          title="Queue Strava re-fetches: solo counts, kudos, photo counts and Mussel Rock efforts"
+          onClick={refreshStrava}
+        >
+          {busy === "strava" ? "Queuing…" : "Refresh Strava data"}
         </button>
       </section>
       <p>
@@ -324,7 +355,10 @@ function WrappedAuditPage() {
   );
 }
 
-/** Read-only modal: no dismissal, no analytics, no photos, plain names. */
+/**
+ * Read-only modal: no dismissal, no analytics, plain names. Photos only on
+ * the admin's own deck (they are fetched with the session rider's token).
+ */
 function AuditViewer({
   year,
   row,
@@ -340,6 +374,19 @@ function AuditViewer({
 }) {
   const { data, isLoading } = useQuery(
     wrappedForRiderQueryOptions(year, row.user_id),
+  );
+  const { data: me } = useQuery(currentUserQueryOptions());
+  const own = !!me && me.id === row.user_id;
+  const { data: photoList } = useQuery({
+    ...myWrappedPhotosQueryOptions(year, true),
+    enabled: own,
+  });
+  const photos = useMemo(
+    () =>
+      own
+        ? new Map((photoList ?? []).map((p) => [p.strava_activity_id, p.urls]))
+        : undefined,
+    [own, photoList],
   );
   return (
     <WrappedDialog
@@ -367,7 +414,7 @@ function AuditViewer({
         </button>
       </div>
       {data ? (
-        <WrappedDeck data={data} links={false} />
+        <WrappedDeck data={data} links={false} photos={photos} />
       ) : (
         <div className="wr-loading">
           {isLoading ? "Loading…" : "No snapshot."}

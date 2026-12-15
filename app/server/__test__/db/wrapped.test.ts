@@ -75,7 +75,8 @@ interface TestRide {
   photo_count: number | null;
   pr_count: number | null;
   destination_company: string | null;
-  segment_efforts_fetched_at: string;
+  segment_efforts_fetched_at: string | null;
+  athlete_count: number | null;
 }
 
 const rides: TestRide[] = [];
@@ -113,6 +114,7 @@ function ride(
     pr_count: 0,
     destination_company: null,
     segment_efforts_fetched_at: "2025-01-01T00:00:00Z",
+    athlete_count: null,
     ...Object.fromEntries(Object.entries(opts).filter(([k]) => k !== "speed")),
   } as TestRide;
   rides.push(r);
@@ -173,6 +175,8 @@ weekly("2030-04-16", 10).forEach((date, i) => {
     kilojoules: 1800,
     destination_company: "apple",
     photo_count: i === 9 ? 2 : 0,
+    // Strava: alone on the first three, someone else (not SF2G) on the fourth.
+    athlete_count: i < 3 ? 1 : i === 3 ? 2 : null,
   });
 });
 const epicRide = ride(U.a, "2030-07-04", {
@@ -204,22 +208,31 @@ withB.slice(0, 3).forEach((a) => {
   together(a, e);
 });
 // F and G: 8 skyline rides each → tie with B (8) for #2 on Skyline.
+// F's last two 2030 rides have no segment efforts fetched (6 of 8 = 75 %),
+// so F's Mussel Rock is not shown.
 for (const u of [U.f, U.g]) {
   ride(u, "2029-05-02", { speed: 7 });
-  weekly("2030-01-09", 8).forEach((d) => ride(u, d, { speed: 7.0 }));
+  weekly("2030-01-09", 8).forEach((d, i) =>
+    ride(u, d, {
+      speed: 7.0,
+      segment_efforts_fetched_at:
+        u === U.f && i >= 6 ? null : "2025-01-01T00:00:00Z",
+    }),
+  );
 }
 
-// Mussel Rock efforts (seconds). C is fastest but not opted in.
-const MUSSEL: [string, string, number][] = [
-  [U.a, "2029-03-07", 700],
-  [U.a, "2030-04-16", 680],
-  [U.a, "2030-05-14", 650],
-  [U.a, "2030-06-11", 640],
-  [U.a, "2030-08-06", 660],
-  [U.b, "2030-06-04", 600],
-  [U.f, "2030-01-09", 720],
-  [U.g, "2030-01-09", 800],
-  [U.c, "2030-06-04", 500],
+// Mussel Rock efforts (seconds, Strava pr_rank). C is fastest but not opted
+// in. B's 600 was no PR on Strava (B was faster before joining SF2G).
+const MUSSEL: [string, string, number, number | null][] = [
+  [U.a, "2029-03-07", 700, 1],
+  [U.a, "2030-04-16", 680, 1],
+  [U.a, "2030-05-14", 650, 1],
+  [U.a, "2030-06-11", 640, 1],
+  [U.a, "2030-08-06", 660, 3],
+  [U.b, "2030-06-04", 600, null],
+  [U.f, "2030-01-09", 720, 1],
+  [U.g, "2030-01-09", 800, 1],
+  [U.c, "2030-06-04", 500, 1],
 ];
 const OPTED_IN = new Set([U.a, U.b, U.f, U.g]);
 // Every effort needs a ride on its date.
@@ -338,7 +351,7 @@ beforeAll(async () => {
   }
   await check(
     db.from("segment_efforts").insert(
-      MUSSEL.map(([user, date, secs], i) => {
+      MUSSEL.map(([user, date, secs, prRank], i) => {
         const r = rides.find(
           (x) =>
             x.user_id === user &&
@@ -353,6 +366,7 @@ beforeAll(async () => {
           elapsed_time_seconds: secs,
           moving_time_seconds: secs,
           start_date: `${date}T14:30:00Z`,
+          pr_rank: prRank,
         };
       }),
     ),
@@ -568,25 +582,75 @@ describe("2030 scenario", () => {
     ).toBeUndefined(); // rank 5
   });
 
-  it("ranks Mussel Rock among opted-in riders only", () => {
+  it("ranks Mussel Rock among opted-in riders with segment data only", () => {
+    // F (720) is opted in but has efforts for only 75 % of its Skyline rides.
     const m = a.podiums.find((p) => p.category === "mussel_rock")!;
     expect(m.top.map((t) => [t.user_id, t.value])).toEqual([
       [U.b, 600],
       [U.a, 640],
-      [U.f, 720],
+      [U.g, 800],
     ]);
     expect(m.rank).toBe(2);
+    // PRs are Strava's (pr_rank 1 on upload): 680, 650 and 640.
     expect(a.fitness!.mussel_rock).toMatchObject({
       first_seconds: 680,
       best_seconds: 640,
       efforts: 4,
       is_pr: true,
-      new_bests: 2,
+      new_bests: 3,
     });
+    expect(
+      a
+        .fitness!.pr_timeline.items.filter((i) => i.kind === "mussel_rock")
+        .map((i) => i.value),
+    ).toEqual([680, 650, 640]);
     expect(a.fitness!.headline).toMatchObject({
       key: "mussel_rock",
       seconds: 40,
     });
+  });
+
+  it("trusts Strava's PR flag, not the efforts stored here", async () => {
+    // B has no earlier effort stored, but Strava did not mark 600 as a PR.
+    const b = (await compute(U.b))!;
+    expect(b.fitness?.mussel_rock ?? null).toMatchObject({
+      best_seconds: 600,
+      is_pr: false,
+      new_bests: 0,
+    });
+  });
+
+  it("hides Mussel Rock when under 90 % of Skyline rides have segment data", async () => {
+    const f = (await compute(U.f))!;
+    expect(f.fitness?.mussel_rock ?? null).toBeNull();
+    expect(f.flags).toContain("mussel_rock_partial");
+    expect(a.flags).not.toContain("mussel_rock_partial");
+  });
+
+  it("counts solo rides from SF2G pairs and Strava's athlete count", () => {
+    const shared = new Set(pairs.flatMap(([x, y]) => [x, y]).map((r) => r.id));
+    const cur = eligible(U.a, "2030-01-01", CUTOFF);
+    const sf2g = cur.filter((r) => !shared.has(r.id));
+    expect(a.solo).toMatchObject({
+      rides: cur.length,
+      sf2g_solo: sf2g.length,
+      strava_solo: 3,
+      strava_known: 4,
+      both_solo: 3,
+    });
+    // Podium: no SF2G partner and Strava saw nobody else (or doesn't say).
+    const l = a.solo!.ladder!;
+    expect(l.metric).toBe("solo_both");
+    const me = l.rows.find((r) => r.me)!;
+    expect(me.value).toBe(
+      sf2g.filter((r) => (r.athlete_count ?? 1) === 1).length,
+    );
+    expect(l.rows.map((r) => r.value)).toEqual(
+      [...l.rows.map((r) => r.value)].sort((x, y) => y - x),
+    );
+    expect(l.rows.length).toBeLessThanOrEqual(11);
+    expect(JSON.stringify(l)).not.toContain(U.e);
+    expect(slidesFor(a)).toContain("solo");
   });
 
   it("applies archetype precedence and the part-time subline", async () => {
@@ -758,5 +822,67 @@ describe("generate_wrapped", () => {
       p_limit: 1,
     });
     expect(error).not.toBeNull();
+  });
+});
+
+describe("admin_wrapped_refresh_strava", () => {
+  it("queues a history re-fetch per active rider and the year's missing segment efforts", async () => {
+    const before = await check(
+      db
+        .from("sync_jobs")
+        .select("id")
+        .order("id", { ascending: false })
+        .limit(1),
+    );
+    const maxId = before?.[0]?.id ?? 0;
+    try {
+      // F's two unfetched rides were already queued by the insert trigger.
+      await db
+        .from("sync_jobs")
+        .delete()
+        .eq("kind", "segment_efforts")
+        .in("user_id", [U.f]);
+      const { data, error } = await db.rpc("admin_wrapped_refresh_strava", {
+        p_year: YEAR,
+      });
+      expect(error).toBeNull();
+      expect(data).toMatchObject({ segment_efforts: 2 });
+      const jobs = await check(
+        db
+          .from("sync_jobs")
+          .select("kind, user_id, payload")
+          .gt("id", maxId)
+          .in("user_id", ALL_USERS),
+      );
+      const backfill = new Set(
+        jobs!.filter((j) => j.kind === "backfill").map((j) => j.user_id),
+      );
+      expect(backfill.has(U.a)).toBe(true);
+      expect(backfill.has(U.e)).toBe(false); // deauthorized
+      const segRides = jobs!
+        .filter((j) => j.kind === "segment_efforts")
+        .map((j) => (j.payload as { ride_id: string }).ride_id)
+        .sort();
+      expect(segRides).toEqual(
+        rides
+          .filter(
+            (r) =>
+              r.user_id === U.f &&
+              r.segment_efforts_fetched_at === null &&
+              r.ride_date.startsWith("2030"),
+          )
+          .map((r) => r.id)
+          .sort(),
+      );
+      const { error: anonErr } = await anon.rpc(
+        "admin_wrapped_refresh_strava",
+        {
+          p_year: YEAR,
+        },
+      );
+      expect(anonErr).not.toBeNull();
+    } finally {
+      await db.from("sync_jobs").delete().gt("id", maxId);
+    }
   });
 });

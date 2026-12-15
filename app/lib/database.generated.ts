@@ -614,6 +614,9 @@ isOneToOne: false
 "admin_generate_wrapped":
 { Args: { "p_cutoff"?: string; "p_limit"?: number; "p_regenerate"?: boolean; "p_year": number }; Returns: number
                            },
+"admin_wrapped_refresh_strava":
+{ Args: { "p_year": number }; Returns: Json
+                           },
 "dismiss_wrapped":
 { Args: { "p_user": string; "p_year": number }; Returns: boolean
                            },

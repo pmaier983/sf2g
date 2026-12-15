@@ -204,6 +204,7 @@ export function WrappedModal() {
           data.backgrounds[key],
           preview,
         );
+        await inlineAvatarsForShare(card, data.year, preview);
         const blob = await renderSlidePng(card);
         const method = await deliverShare(
           blob,
@@ -267,6 +268,38 @@ export function WrappedModal() {
         </div>
       )}
     </WrappedDialog>
+  );
+}
+
+/**
+ * Swap the slide's avatars for data URLs (Strava's avatar host sends no CORS
+ * headers, so the canvas cannot read them). Any that fail become the initial.
+ */
+async function inlineAvatarsForShare(
+  card: HTMLElement,
+  year: number,
+  preview = false,
+) {
+  const imgs = [...card.querySelectorAll<HTMLImageElement>("img.wr-avatar")];
+  const urls = imgs.map((i) => i.src).filter((u) => u.startsWith("https://"));
+  if (urls.length === 0) return;
+  let map: Record<string, string> = {};
+  try {
+    const { fetchWrappedAvatarBytes } = await import("../../server/wrapped");
+    map = await fetchWrappedAvatarBytes({ data: { year, urls, preview } });
+  } catch {
+    // fall through: every avatar is hidden below
+  }
+  await Promise.all(
+    imgs.map(async (img) => {
+      const d = map[img.src];
+      if (d) {
+        img.src = d;
+        await img.decode().catch(() => undefined);
+      } else if (img.src.startsWith("https://")) {
+        img.style.visibility = "hidden";
+      }
+    }),
   );
 }
 
