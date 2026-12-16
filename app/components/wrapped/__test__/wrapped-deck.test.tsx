@@ -447,6 +447,25 @@ describe("WrappedDeck", () => {
     expect(document.querySelectorAll(".wr-vote .wr-faces").length).toBe(2);
   });
 
+  it("says the vote is read-only when the viewer cannot vote (audit)", async () => {
+    const people = full.community.people!;
+    const results = {
+      mine: null,
+      more: { count: 1, riders: people.slice(0, 1) },
+      less: { count: 0, riders: [] },
+    };
+    await mount(<WrappedDeck data={full} vote={{ results }} />);
+    const at = slidesFor(full).indexOf("vote");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(
+      (screen.getByRole("button", { name: /More/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(deckText()).toContain("Read-only here");
+    expect(deckText()).toContain("100%");
+  });
+
   it("shows who rode each memorable ride", async () => {
     await mount(<WrappedDeck data={full} />);
     const at = slidesFor(full).indexOf("memorable");

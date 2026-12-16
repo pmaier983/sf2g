@@ -462,6 +462,10 @@
   border-radius: 50%;
   object-fit: cover;
   flex: none;
+  /* The global img max-width: 100% squashed avatars into ovals inside
+     overlapping stacks (negative margins shrink the container). */
+  max-width: none;
+  aspect-ratio: 1;
   border: 2px solid var(--wr-ink);
 }
 .wr-avatar--empty {

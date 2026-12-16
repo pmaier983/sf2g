@@ -1250,10 +1250,14 @@ export function VoteSlide({ data, vote }: SlideProps) {
           );
         })}
       </div>
-      {!show && (
-        <p className="wr-sub">
-          Pick one to see how the rest of SF2G voted for {data.year + 1}.
-        </p>
+      {!vote?.onVote ? (
+        <p className="wr-sub">{COPY.voteReadOnly}</p>
+      ) : (
+        !show && (
+          <p className="wr-sub">
+            Pick one to see how the rest of SF2G voted for {data.year + 1}.
+          </p>
+        )
       )}
     </>
   );
