@@ -1054,4 +1054,56 @@ describe("admin_wrapped_refresh_strava", () => {
       await db.from("sync_jobs").delete().gt("id", maxId);
     }
   });
+
+  it("covers every later year from an earlier one, and no earlier year", async () => {
+    const before = await check(
+      db
+        .from("sync_jobs")
+        .select("id")
+        .order("id", { ascending: false })
+        .limit(1),
+    );
+    const maxId = before?.[0]?.id ?? 0;
+    const unfetched = rides
+      .filter(
+        (r) =>
+          r.user_id === U.f &&
+          r.segment_efforts_fetched_at === null &&
+          r.ride_date.startsWith(String(YEAR)),
+      )
+      .map((r) => r.id)
+      .sort();
+    const queued = async () =>
+      (await check(
+        db
+          .from("sync_jobs")
+          .select("payload")
+          .eq("kind", "segment_efforts")
+          .eq("user_id", U.f)
+          .eq("status", "queued"),
+      ))!
+        .map((j) => (j.payload as { ride_id: string }).ride_id)
+        .sort();
+    try {
+      await db
+        .from("sync_jobs")
+        .delete()
+        .eq("kind", "segment_efforts")
+        .in("user_id", [U.f]);
+      // A later year's refresh leaves this year's rides alone.
+      const later = await db.rpc("admin_wrapped_refresh_strava", {
+        p_year: YEAR + 1,
+      });
+      expect(later.error).toBeNull();
+      expect(await queued()).toEqual([]);
+      // An earlier year's refresh queues them.
+      const earlier = await db.rpc("admin_wrapped_refresh_strava", {
+        p_year: YEAR - 5,
+      });
+      expect(earlier.error).toBeNull();
+      expect(await queued()).toEqual(unfetched);
+    } finally {
+      await db.from("sync_jobs").delete().gt("id", maxId);
+    }
+  });
 });

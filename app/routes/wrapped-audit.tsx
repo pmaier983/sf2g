@@ -180,7 +180,7 @@ function WrappedAuditPage() {
   const refreshStrava = async () => {
     if (
       !window.confirm(
-        `Re-fetch every rider's ${year} rides from Strava, and the missing ${year} segment efforts? It fills photo counts (ride photos on the slides), Strava's solo count, kudos and power-meter flags, and Mussel Rock times. The sync queue works through it within Strava's rate limits. Regenerate everyone afterwards.`,
+        `Re-fetch every rider's rides from 1 January ${year} to today from Strava, and the missing Mussel Rock times for those years? It fills photo counts (ride photos on the slides), Strava's solo count, kudos and power-meter flags for ${year} and every later year. The sync queue works through it within Strava's rate limits, newest rides first; going back many years takes a few days. Regenerate each year afterwards.`,
       )
     )
       return;
