@@ -14,6 +14,7 @@ import {
   fetchMyWrappedStatusImpl,
   fetchWrappedAuditImpl,
   fetchWrappedForRiderImpl,
+  fetchWrappedYearsImpl,
   generateWrappedImpl,
   publishWrappedImpl,
   runWrappedBackfill,
@@ -233,6 +234,19 @@ describe("past years (backfill)", () => {
     const past = status.find((s) => s.year === PAST)!;
     expect(past.rides).toBeGreaterThan(0);
     expect(typeof past.archetype).toBe("string");
+
+    const overview = (await fetchWrappedYearsImpl(admin)).find(
+      (o) => o.year === PAST,
+    )!;
+    expect(overview).toMatchObject({
+      cutoff: `${PAST}-12-31`,
+      hold: false,
+      decks: decks!.length,
+      errors: 0,
+      released: 0,
+      stale: 0,
+    });
+    expect(overview.published_at).not.toBeNull();
   });
 
   it("regenerates a held past year without publishing it", async () => {
@@ -282,6 +296,7 @@ describe("API roles", () => {
       ["admin_generate_wrapped", { p_year: YEAR }],
       ["wrapped_tick", { p_year: YEAR }],
       ["wrapped_backfill_tick", {}],
+      ["wrapped_years_overview", {}],
       ["wrapped_audit", { p_year: YEAR }],
     ] as const) {
       const { error } = await anon.rpc(fn, args);

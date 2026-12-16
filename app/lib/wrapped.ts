@@ -564,6 +564,46 @@ export interface WrappedYear {
   generation: number;
   published_at: string | null;
   hold: boolean;
+  /** From wrapped_years_overview (migration 069): decks generated, failed
+   *  builds, decks published to one rider alone, riders still to generate. */
+  decks?: number;
+  errors?: number;
+  released?: number;
+  stale?: number;
+}
+
+export type WrappedYearStatusKind =
+  | "published"
+  | "building"
+  | "empty"
+  | "held"
+  | "waiting"
+  | "ready";
+
+/** One line per year on /wrapped-audit: where the year stands. */
+export function wrappedYearStatus(
+  y: WrappedYear,
+  now: Date,
+): { kind: WrappedYearStatusKind; label: string } {
+  if (y.published_at) {
+    return {
+      kind: "published",
+      label: `Published ${todayInLA(new Date(y.published_at))}`,
+    };
+  }
+  const stale = y.stale ?? 0;
+  if (stale > 0) {
+    return {
+      kind: "building",
+      label: `Building: ${stale} ${stale === 1 ? "rider" : "riders"} left`,
+    };
+  }
+  if ((y.decks ?? 0) === 0) return { kind: "empty", label: "No decks yet" };
+  if (y.hold) return { kind: "held", label: "On hold: publish by hand" };
+  if (todayInLA(now) < wrappedLaunchDate(y.year)) {
+    return { kind: "waiting", label: "Publishes on 16 December" };
+  }
+  return { kind: "ready", label: "Publishes within 5 minutes" };
 }
 
 /**

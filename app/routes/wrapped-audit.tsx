@@ -24,6 +24,7 @@ import {
 import { archetypeTitle } from "../lib/wrapped-copy";
 import { openWrapped, WrappedDialog } from "../components/wrapped/WrappedModal";
 import { WrappedDeck } from "../components/wrapped/WrappedDeck";
+import { WrappedYearsTable } from "../components/wrapped/WrappedYearsTable";
 
 export const Route = createFileRoute("/wrapped-audit")({
   component: WrappedAuditPage,
@@ -70,7 +71,12 @@ function WrappedAuditPage() {
   const [sort, setSort] = useState<SortKey>("rides");
   const [viewing, setViewing] = useState<string | null>(null);
 
-  const years = useQuery(wrappedYearsQueryOptions());
+  // Refreshes every minute while the cron is still building a year.
+  const years = useQuery({
+    ...wrappedYearsQueryOptions(),
+    refetchInterval: (q) =>
+      q.state.data?.some((y) => (y.stale ?? 0) > 0) ? 60_000 : false,
+  });
   const audit = useQuery(wrappedAuditQueryOptions(year));
   const yearRow = years.data?.find((y) => y.year === year) ?? null;
 
@@ -205,6 +211,19 @@ function WrappedAuditPage() {
         <p role="alert" style={{ color: "var(--color-error)" }}>
           {audit.error instanceof Error ? audit.error.message : "Not allowed."}
         </p>
+      )}
+
+      {years.data && years.data.length > 0 && (
+        <WrappedYearsTable
+          years={years.data}
+          now={new Date()}
+          selected={year}
+          onSelect={(y) => {
+            setYear(y);
+            setFlag("");
+            setViewing(null);
+          }}
+        />
       )}
 
       <section

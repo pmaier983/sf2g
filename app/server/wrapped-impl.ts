@@ -237,16 +237,13 @@ export async function publishWrappedImpl(
   return data;
 }
 
+/** Every year, newest first, with deck counts and stale riders (migration 069). */
 export async function fetchWrappedYearsImpl(
   deps: WrappedDeps = defaultWrappedDeps,
 ): Promise<WrappedYear[]> {
-  const { data, error } = await deps
-    .db()
-    .from("wrapped_years")
-    .select("*")
-    .order("year", { ascending: false });
-  if (error) throw new Error(`wrapped_years: ${error.message}`);
-  return data ?? [];
+  const { data, error } = await deps.db().rpc("wrapped_years_overview");
+  if (error) throw new Error(`wrapped_years_overview: ${error.message}`);
+  return (data as unknown as WrappedYear[]) ?? [];
 }
 
 export async function fetchWrappedAuditImpl(
