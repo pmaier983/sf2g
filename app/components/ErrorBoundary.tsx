@@ -3,6 +3,7 @@ import type { ReactNode, ErrorInfo } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { trackError } from "../lib/analytics";
 import { errorMessage } from "../lib/errors";
+import { isStaleChunkError, reloadOnceForStaleChunk } from "../lib/stale-chunk";
 
 interface ErrorFallbackProps {
   error: unknown;
@@ -25,11 +26,16 @@ export function ErrorFallback({
   track = true,
   source = "route",
 }: ErrorFallbackProps) {
+  // Code from before a deploy: reload once to load the new build.
+  const stale = isStaleChunkError(error);
   useEffect(() => {
+    if (stale && reloadOnceForStaleChunk()) return;
     if (track) trackError("client", error, { source });
-  }, [error, track, source]);
+  }, [error, track, source, stale]);
 
-  const message = errorMessage(error);
+  const message = stale
+    ? "SF2G was just updated. Reload the page to get the new version."
+    : errorMessage(error);
   return (
     <div
       role="alert"

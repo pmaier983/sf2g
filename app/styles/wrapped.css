@@ -462,6 +462,10 @@
   border-radius: 50%;
   object-fit: cover;
   flex: none;
+  /* The global img max-width: 100% squashed avatars into ovals inside
+     overlapping stacks (negative margins shrink the container). */
+  max-width: none;
+  aspect-ratio: 1;
   border: 2px solid var(--wr-ink);
 }
 .wr-avatar--empty {
@@ -876,4 +880,28 @@
   text-transform: none;
   letter-spacing: 0;
   font-weight: 600;
+}
+
+/* Mobile menu: "Your 2026 Wrapped". */
+.wrapped-menu-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: var(--space-2, 8px);
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ff8a3d, #ff5c7a 55%, #7a5cff);
+  color: #fff;
+  font: 700 16px var(--font-display, var(--font-sans, system-ui, sans-serif));
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 6px 18px rgba(255, 92, 122, 0.35);
+  cursor: pointer;
+}
+.wrapped-menu-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }

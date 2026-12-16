@@ -231,9 +231,13 @@ export function WrappedModal() {
           COPY.shareText(data.year),
           browserShareEnv(),
         );
-        if (method === "download") {
+        if (method !== "share") {
           const { toast } = await import("../Toast");
-          toast.success("Image saved. Link to sf2ging.com copied.");
+          toast.success(
+            method === "download_copied"
+              ? "Image saved and copied. Paste it anywhere."
+              : "Image saved.",
+          );
         }
         track("wrapped_shared", { year: data.year, slide: key, method });
       } catch {

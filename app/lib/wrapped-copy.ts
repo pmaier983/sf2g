@@ -215,12 +215,13 @@ export const COPY = {
   /** A returning rider with a thin last year (yoy.first_full_year false). */
   quietLastYear: (rides: number, year: number) =>
     `Only ${rides} SF2G${rides === 1 ? "" : "s"} in ${year}. Look at you now.`,
-  voteQuestion: "Next year, do you want to SF2G…",
+  voteQuestion: "Do you want to SF2G…",
   voteMore: "More",
   voteLess: "Less",
   soloStat: "of your SF2Gs solo",
   shortSummary: "Come ride more in the new year. The bunch leaves at dawn.",
-  shareText: (year: number) => `My SF2G Wrapped ${year}: sf2ging.com`,
+  shareText: (year: number) => `My SF2G Wrapped ${year}`,
+  voteReadOnly: "Read-only here: each rider votes from their own Wrapped.",
 };
 
 function numberWord(n: number): string {

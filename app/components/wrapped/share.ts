@@ -3,16 +3,15 @@
  * first use so it stays out of the main bundle.
  */
 
-export type ShareMethod = "share" | "download" | "failed";
+export type ShareMethod = "share" | "download" | "download_copied" | "failed";
 
 export interface ShareEnv {
   canShare?: (data: ShareData) => boolean;
   share?: (data: ShareData) => Promise<void>;
   download: (blob: Blob, filename: string) => void;
-  copyLink: (url: string) => Promise<void>;
+  /** Put the PNG on the clipboard (desktop: paste it straight into a chat). */
+  copyImage: (blob: Blob) => Promise<void>;
 }
-
-export const SHARE_URL = "https://sf2ging.com";
 
 /** Output size of a shared slide (9:16 story). */
 export const SHARE_WIDTH = 1080;
@@ -39,24 +38,29 @@ export function browserShareEnv(): ShareEnv {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     },
-    copyLink: async (url) => {
-      await navigator.clipboard?.writeText(url);
+    copyImage: async (blob) => {
+      if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write)
+        throw new Error("no image clipboard");
+      await navigator.clipboard.write([
+        new ClipboardItem({ [blob.type || "image/png"]: blob }),
+      ]);
     },
   };
 }
 
 /**
- * Native share sheet with the PNG when the browser can share files;
- * otherwise download the PNG and copy the link.
+ * Native share sheet with the PNG alone when the browser can share files (no
+ * text or link: with a URL, many apps share only the link and drop the
+ * image); otherwise download the PNG and put it on the clipboard.
  */
 export async function deliverShare(
   blob: Blob,
   filename: string,
-  text: string,
+  title: string,
   env: ShareEnv,
 ): Promise<ShareMethod> {
   const file = new File([blob], filename, { type: "image/png" });
-  const data: ShareData = { files: [file], text, url: SHARE_URL };
+  const data: ShareData = { files: [file], title };
   if (env.canShare && env.share && env.canShare(data)) {
     try {
       await env.share(data);
@@ -68,7 +72,8 @@ export async function deliverShare(
   }
   env.download(blob, filename);
   try {
-    await env.copyLink(SHARE_URL);
+    await env.copyImage(blob);
+    return "download_copied";
   } catch {
     // clipboard blocked: the download still happened
   }

@@ -5,8 +5,9 @@
  */
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  myWrappedNotesQueryOptions,
   myWrappedPhotosQueryOptions,
   wrappedAuditQueryOptions,
   wrappedForRiderQueryOptions,
@@ -16,6 +17,7 @@ import {
 import { currentUserQueryOptions } from "../queries/user";
 import {
   WRAPPED_FLAGS,
+  type VoteChoice,
   type WrappedAuditRow,
   type WrappedFlag,
 } from "../lib/wrapped";
@@ -435,6 +437,30 @@ function AuditViewer({
         : undefined,
     [own, photoList],
   );
+  // Ride descriptions come from Strava with the viewer's own token, so only
+  // the admin's own deck has them here (as in "Preview as me").
+  const { data: noteList } = useQuery({
+    ...myWrappedNotesQueryOptions(year, true),
+    enabled: own && !!data?.memorable,
+  });
+  const notes = useMemo(
+    () =>
+      own
+        ? new Map(
+            (noteList ?? []).map((n) => [n.strava_activity_id, n.description]),
+          )
+        : undefined,
+    [own, noteList],
+  );
+  const qc = useQueryClient();
+  const castVote = useMutation({
+    mutationFn: async (choice: VoteChoice) => {
+      const { castWrappedVote } = await import("../server/wrapped");
+      return castWrappedVote({ data: { year, choice } });
+    },
+    onSuccess: (results) =>
+      qc.setQueryData(wrappedVotesQueryOptions(year).queryKey, results),
+  });
   return (
     <WrappedDialog
       open
@@ -465,7 +491,16 @@ function AuditViewer({
           data={data}
           links={false}
           photos={photos}
-          vote={{ results: votes }}
+          notes={notes}
+          vote={
+            own
+              ? {
+                  results: votes,
+                  onVote: (c) => castVote.mutate(c),
+                  busy: castVote.isPending,
+                }
+              : { results: votes }
+          }
         />
       ) : (
         <div className="wr-loading">

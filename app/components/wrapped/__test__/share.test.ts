@@ -1,24 +1,24 @@
 /**
- * Sharing a slide (Phase 5): native share sheet when the browser can share
- * files, otherwise download + copy the link. And the scrim keeps text
+ * Sharing a slide: native share sheet with the image alone when the browser
+ * can share files, otherwise download + copy the image. And the scrim keeps text
  * legible on the brightest possible ride photo.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { deliverShare, SHARE_URL, type ShareEnv } from "../share";
+import { deliverShare, type ShareEnv } from "../share";
 
 const blob = new Blob(["png"], { type: "image/png" });
 
 function env(over: Partial<ShareEnv> = {}) {
   return {
     download: vi.fn(),
-    copyLink: vi.fn(async () => undefined),
+    copyImage: vi.fn(async () => undefined),
     ...over,
   } satisfies ShareEnv;
 }
 
 describe("deliverShare", () => {
-  it("uses the share sheet with the PNG, text and link when files can be shared", async () => {
+  it("shares the PNG alone, no link, when files can be shared", async () => {
     const share = vi.fn(async (_d: ShareData) => undefined);
     const e = env({ canShare: () => true, share });
     expect(await deliverShare(blob, "a.png", "My SF2G Wrapped", e)).toBe(
@@ -27,7 +27,9 @@ describe("deliverShare", () => {
     const data = share.mock.calls[0][0] as ShareData;
     expect(data.files?.[0].name).toBe("a.png");
     expect(data.files?.[0].type).toBe("image/png");
-    expect(data.url).toBe(SHARE_URL);
+    // A URL or text makes many apps (iOS Messages, WhatsApp) send only that.
+    expect(data.url).toBeUndefined();
+    expect(data.text).toBeUndefined();
     expect(e.download).not.toHaveBeenCalled();
   });
 
@@ -41,26 +43,26 @@ describe("deliverShare", () => {
     expect(e.download).not.toHaveBeenCalled();
   });
 
-  it("downloads and copies the link when the share sheet fails", async () => {
+  it("downloads and copies the image when the share sheet fails", async () => {
     const e = env({
       canShare: () => true,
       share: vi.fn(async () => Promise.reject(new Error("no"))),
     });
-    expect(await deliverShare(blob, "a.png", "t", e)).toBe("download");
+    expect(await deliverShare(blob, "a.png", "t", e)).toBe("download_copied");
     expect(e.download).toHaveBeenCalledWith(blob, "a.png");
-    expect(e.copyLink).toHaveBeenCalledWith(SHARE_URL);
+    expect(e.copyImage).toHaveBeenCalledWith(blob);
   });
 
   it("downloads when files cannot be shared (desktop)", async () => {
     const share = vi.fn();
     const e = env({ canShare: () => false, share });
-    expect(await deliverShare(blob, "a.png", "t", e)).toBe("download");
+    expect(await deliverShare(blob, "a.png", "t", e)).toBe("download_copied");
     expect(share).not.toHaveBeenCalled();
   });
 
   it("still downloads when the clipboard is blocked", async () => {
     const e = env({
-      copyLink: vi.fn(async () => Promise.reject(new Error("denied"))),
+      copyImage: vi.fn(async () => Promise.reject(new Error("denied"))),
     });
     expect(await deliverShare(blob, "a.png", "t", e)).toBe("download");
     expect(e.download).toHaveBeenCalled();
