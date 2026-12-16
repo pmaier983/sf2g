@@ -80,10 +80,17 @@ describe("after publishing", () => {
 
   it("each rider sees only their own wrapped", async () => {
     const status = await fetchMyWrappedStatusImpl(as(RIDER.ada));
-    expect(status).toEqual([
-      { year: YEAR, published_at: expect.any(String), dismissed: false },
-    ]);
     const w = await fetchMyWrappedImpl({ year: YEAR }, as(RIDER.ada));
+    expect(status).toEqual([
+      {
+        year: YEAR,
+        published_at: expect.any(String),
+        dismissed: false,
+        rides: w!.intro.rides,
+        archetype: w!.archetype.key,
+        route: w!.archetype.route,
+      },
+    ]);
     expect(w?.rider.user_id).toBe(RIDER.ada);
     expect(await fetchMyWrappedImpl({ year: YEAR }, as(null))).toBeNull();
   });
