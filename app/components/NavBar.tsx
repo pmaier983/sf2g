@@ -6,6 +6,7 @@ import { UnitToggle } from "./UnitToggle";
 import { StravaLoginButton } from "./StravaLoginButton";
 import { WrappedMenuButton } from "./wrapped/WrappedMenuButton";
 import { currentUserQueryOptions } from "../queries/user";
+import { useIsAdmin } from "../lib/useIsAdmin";
 import { logout } from "../server/auth";
 
 /**
@@ -15,6 +16,7 @@ import { logout } from "../server/auth";
  */
 export function NavBar() {
   const { data: user } = useQuery(currentUserQueryOptions());
+  const isAdmin = useIsAdmin();
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -60,10 +62,12 @@ export function NavBar() {
   const navLinks = [
     { to: "/" as const, label: "Home" },
     { to: "/routes" as const, label: "Routes" },
-    { to: "/segments" as const, label: "Segments" },
+    // Segments is not launched yet: admins only (the route redirects others).
+    ...(isAdmin ? [{ to: "/segments" as const, label: "Segments" }] : []),
     { to: "/network" as const, label: "Network" },
     { to: "/should-i-sf2g" as const, label: "2SF2G?" },
     { to: "/races" as const, label: "Races" },
+    { to: "/wrapped" as const, label: "Wrapped" },
   ];
 
   return (

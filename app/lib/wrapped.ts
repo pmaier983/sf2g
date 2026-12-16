@@ -4,6 +4,7 @@
  * These types mirror exactly what `wrapped_build` (migration 058) returns.
  * Units are SI: meters, seconds, m/s. Dates are "YYYY-MM-DD" (LA calendar).
  */
+import { todayInLA } from "./dates";
 
 export type RouteKey =
   | "bayway"
@@ -535,6 +536,10 @@ export interface WrappedStatus {
   year: number;
   published_at: string;
   dismissed: boolean;
+  /** SF2G rides, archetype and main route that year (migration 068; /wrapped). */
+  rides?: number | null;
+  archetype?: ArchetypeKey | null;
+  route?: string | null;
 }
 
 /** One row of the admin audit table (fetchWrappedAudit). */
@@ -561,23 +566,26 @@ export interface WrappedYear {
   hold: boolean;
 }
 
-/** Auto-open window after publishing (§Phase 4). */
-export const AUTO_OPEN_DAYS = 31;
-
+/**
+ * The popup: only the newest year a rider has, only from 15 December of that
+ * year to 15 January of the next (LA calendar), and only until dismissed.
+ * Past years never pop up; they live on /wrapped.
+ */
 export function shouldAutoOpen(
   statuses: WrappedStatus[],
   now: Date,
 ): WrappedStatus | null {
-  const open = statuses
+  const today = todayInLA(now);
+  const due = statuses
     .filter((s) => !s.dismissed)
-    .filter((s) => {
-      const t = new Date(s.published_at).getTime();
-      return (
-        t <= now.getTime() && now.getTime() - t <= AUTO_OPEN_DAYS * 86_400_000
-      );
-    })
+    .filter((s) => today >= `${s.year}-12-15` && today <= `${s.year + 1}-01-15`)
     .sort((a, b) => b.year - a.year);
-  return open[0] ?? null;
+  return due[0] ?? null;
+}
+
+/** The first day a year's Wrapped may go out to everyone (LA calendar). */
+export function wrappedLaunchDate(year: number): string {
+  return `${year}-12-16`;
 }
 
 /** "More or less SF2G next year?" (migration 067, wrapped_vote_results). */

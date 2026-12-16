@@ -8,6 +8,8 @@ import {
   dismissWrappedImpl,
   fetchMyWrappedImpl,
   fetchMyWrappedStatusImpl,
+  publishWrappedImpl,
+  runWrappedBackfill,
   runWrappedTick,
   validateGenerate,
   type WrappedDeps,
@@ -62,12 +64,26 @@ describe("rider functions", () => {
     const { deps, rpc } = fakeDeps("me");
     rpc.mockResolvedValueOnce({
       data: [
-        { year: 2026, published_at: "2026-12-01T17:00:00Z", dismissed: false },
+        {
+          year: 2026,
+          published_at: "2026-12-16T17:00:00Z",
+          dismissed: false,
+          rides: 52,
+          archetype: "connector",
+          route: "bayway",
+        },
       ],
       error: null,
     });
     expect(await fetchMyWrappedStatusImpl(deps)).toEqual([
-      { year: 2026, published_at: "2026-12-01T17:00:00Z", dismissed: false },
+      {
+        year: 2026,
+        published_at: "2026-12-16T17:00:00Z",
+        dismissed: false,
+        rides: 52,
+        archetype: "connector",
+        route: "bayway",
+      },
     ]);
     expect(rpc).toHaveBeenCalledTimes(1);
   });
@@ -121,8 +137,47 @@ describe("runWrappedTick", () => {
       deps,
     );
     expect(rpc.mock.calls).toEqual([
-      ["wrapped_tick", { p_year: 2026, p_create: true, p_limit: 10 }],
-      ["wrapped_tick", { p_year: 2026, p_create: false, p_limit: 10 }],
+      [
+        "wrapped_tick",
+        { p_year: 2026, p_create: true, p_limit: 10, p_today: "2026-12-01" },
+      ],
+      [
+        "wrapped_tick",
+        { p_year: 2026, p_create: false, p_limit: 10, p_today: "2026-12-09" },
+      ],
     ]);
+  });
+});
+
+describe("runWrappedBackfill", () => {
+  it("runs every tick, all year, with today's LA date", async () => {
+    const { deps, rpc } = fakeDeps(null);
+    rpc.mockResolvedValue({ data: 7, error: null });
+    // 1 March 06:00 UTC is still 28 February in LA.
+    const now = new Date("2027-03-01T06:00:00Z");
+    expect(await runWrappedBackfill({ now }, deps)).toBe(7);
+    expect(rpc.mock.calls).toEqual([
+      ["wrapped_backfill_tick", { p_today: "2027-02-28", p_limit: 15 }],
+    ]);
+  });
+
+  it("throws the RPC error so the tick can report it", async () => {
+    const { deps, rpc } = fakeDeps(null);
+    rpc.mockResolvedValue({ data: null, error: { message: "down" } } as never);
+    await expect(
+      runWrappedBackfill({ now: new Date("2026-12-20T12:00:00Z") }, deps),
+    ).rejects.toThrow("wrapped_backfill_tick: down");
+  });
+});
+
+describe("publishWrappedImpl", () => {
+  it("refuses to publish a year before 16 December (LA)", async () => {
+    const { deps, rpc } = fakeDeps(null);
+    // 16 Dec 07:00 UTC is still the 15th in LA.
+    const early = new Date("2026-12-16T07:00:00Z");
+    await expect(
+      publishWrappedImpl({ year: 2026, published: true, now: early }, deps),
+    ).rejects.toThrow("16 December 2026");
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

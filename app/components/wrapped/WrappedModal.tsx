@@ -2,10 +2,10 @@
  * SF2G Wrapped modal (docs/wrapped/PLAN.md Phase 4), mounted once in
  * __root.tsx.
  *
- * Auto-opens once per published year for a logged-in rider, within 31 days
- * of publishing, unless dismissed. Closing by any means records the dismissal
- * server-side, so it never auto-opens again on any device. The rider's own
- * profile has a per-year button (event `sf2g:open-wrapped`) that reopens it.
+ * Auto-opens the newest published year from 15 December to 15 January (LA),
+ * unless dismissed. Closing by any means records the dismissal server-side,
+ * so it never auto-opens again on any device. /wrapped, the profile and the
+ * mobile menu reopen any year (event `sf2g:open-wrapped`).
  *
  * Preview (`openWrapped(year, { preview: true })`, the admin-only "Preview as
  * me" button on /wrapped-audit) opens the admin's own deck for an unpublished

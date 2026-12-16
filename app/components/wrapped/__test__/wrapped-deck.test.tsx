@@ -584,40 +584,38 @@ describe("WrappedDeck", () => {
 });
 
 describe("shouldAutoOpen", () => {
-  const now = new Date("2026-12-10T12:00:00Z");
-  it("opens a fresh, undismissed, published year", () => {
-    expect(
-      shouldAutoOpen(
-        [
-          {
-            year: 2026,
-            published_at: "2026-12-01T17:00:00Z",
-            dismissed: false,
-          },
-        ],
-        now,
-      )?.year,
-    ).toBe(2026);
+  const s = (year: number, dismissed = false) => ({
+    year,
+    published_at: `${year}-12-16T17:00:00Z`,
+    dismissed,
   });
-  it("never reopens a dismissed year or one published over 31 days ago", () => {
-    expect(
-      shouldAutoOpen(
-        [{ year: 2026, published_at: "2026-12-01T17:00:00Z", dismissed: true }],
-        now,
-      ),
-    ).toBeNull();
-    expect(
-      shouldAutoOpen(
-        [
-          {
-            year: 2025,
-            published_at: "2025-12-01T17:00:00Z",
-            dismissed: false,
-          },
-        ],
-        now,
-      ),
-    ).toBeNull();
+  const at = (iso: string) => new Date(iso);
+
+  it("opens the current year from 15 December to 15 January (LA)", () => {
+    expect(shouldAutoOpen([s(2026)], at("2026-12-16T18:00:00Z"))?.year).toBe(
+      2026,
+    );
+    expect(shouldAutoOpen([s(2026)], at("2027-01-15T20:00:00Z"))?.year).toBe(
+      2026,
+    );
+  });
+
+  it("stays closed outside the window, in LA time", () => {
+    // 15 Dec 07:00 UTC is still 14 December in LA.
+    expect(shouldAutoOpen([s(2026)], at("2026-12-15T07:00:00Z"))).toBeNull();
+    // 16 Jan 07:00 UTC is 15 January in LA; 16 Jan 09:00 UTC is the 16th.
+    expect(shouldAutoOpen([s(2026)], at("2027-01-16T07:00:00Z"))?.year).toBe(
+      2026,
+    );
+    expect(shouldAutoOpen([s(2026)], at("2027-01-16T09:00:00Z"))).toBeNull();
+    expect(shouldAutoOpen([s(2026)], at("2027-06-01T12:00:00Z"))).toBeNull();
+  });
+
+  it("never pops up a past year or a dismissed one", () => {
+    const dec = at("2026-12-20T18:00:00Z");
+    expect(shouldAutoOpen([s(2025), s(2019)], dec)).toBeNull();
+    expect(shouldAutoOpen([s(2026, true), s(2025)], dec)).toBeNull();
+    expect(shouldAutoOpen([s(2026), s(2025)], dec)?.year).toBe(2026);
   });
 });
 
@@ -649,6 +647,10 @@ describe("WrappedModal", () => {
   }
 
   it("auto-opens a fresh year and records the dismissal on close", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-20T18:00:00Z"),
+    });
     await setup([
       {
         year: 2026,

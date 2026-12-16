@@ -5,7 +5,8 @@
  * else — presets, the length range, manual picks, totals, ranks, boards and
  * the crown — is computed in the browser from that matrix.
  */
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { getPublicConfig } from "../server/public-config";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   lazy,
@@ -49,6 +50,11 @@ import "../styles/leaderboard.css";
 import "../styles/segments.css";
 
 export const Route = createFileRoute("/segments")({
+  // Not launched yet: admins only. Everyone else goes to the leaderboard.
+  beforeLoad: async () => {
+    const { isAdmin } = await getPublicConfig();
+    if (!isAdmin) throw redirect({ to: "/" });
+  },
   validateSearch: (raw: Record<string, unknown>): CumulativeQuery =>
     parseCumulativeSearch(raw),
   search: {

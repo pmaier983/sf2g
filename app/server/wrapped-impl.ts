@@ -21,6 +21,7 @@ import type {
   WrappedStatus,
   WrappedYear,
 } from "../lib/wrapped";
+import { wrappedLaunchDate } from "../lib/wrapped";
 
 type Db = SupabaseClient<Database>;
 
@@ -59,6 +60,9 @@ export async function fetchMyWrappedStatusImpl(
     year: r.year,
     published_at: r.published_at,
     dismissed: r.dismissed,
+    rides: r.rides,
+    archetype: r.archetype as WrappedStatus["archetype"],
+    route: r.route,
   }));
 }
 
@@ -210,9 +214,18 @@ export async function refreshWrappedStravaImpl(
 }
 
 export async function publishWrappedImpl(
-  input: { year: number; published: boolean },
+  input: { year: number; published: boolean; now?: Date },
   deps: WrappedDeps = defaultWrappedDeps,
 ): Promise<WrappedYear | null> {
+  // Each year launches on 16 December (LA) at the earliest. Unpublishing is
+  // always allowed; publishing one rider alone (admin_wrapped_release) is not
+  // a launch and is not gated.
+  const launch = wrappedLaunchDate(input.year);
+  if (input.published && todayInLA(input.now ?? new Date()) < launch) {
+    throw new Error(
+      `${input.year} Wrapped can't be published before 16 December ${input.year}.`,
+    );
+  }
   const { data, error } = await deps
     .db()
     .from("wrapped_years")
@@ -280,8 +293,29 @@ export async function runWrappedTick(
     p_year: year,
     p_create: opts.create,
     p_limit: 10,
+    p_today: today,
   });
   if (error) throw new Error(`wrapped_tick: ${error.message}`);
+  return data ?? 0;
+}
+
+/**
+ * Past years (migration 068): every 5-minute tick, all year, one batch for the
+ * newest past year with stale riders, then publishes each past year that is
+ * complete and not held. One RPC; returns the stale riders left in the year
+ * it worked on (0 once everything is generated).
+ */
+export const BACKFILL_BATCH = 15;
+
+export async function runWrappedBackfill(
+  opts: { now?: Date } = {},
+  deps: Pick<WrappedDeps, "db"> = defaultWrappedDeps,
+): Promise<number> {
+  const { data, error } = await deps.db().rpc("wrapped_backfill_tick", {
+    p_today: todayInLA(opts.now ?? new Date()),
+    p_limit: BACKFILL_BATCH,
+  });
+  if (error) throw new Error(`wrapped_backfill_tick: ${error.message}`);
   return data ?? 0;
 }
 

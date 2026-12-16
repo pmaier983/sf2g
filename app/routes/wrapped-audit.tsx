@@ -153,7 +153,7 @@ function WrappedAuditPage() {
     if (
       published &&
       !window.confirm(
-        `Publish ${year}? Every rider sees it and it auto-opens for 31 days.`,
+        `Publish ${year}? Every rider sees it on /wrapped, and it pops up once for them until 15 January.`,
       )
     ) {
       return;

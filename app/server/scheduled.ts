@@ -3,7 +3,8 @@
  * 1. queue an incremental sync for riders not synced in 12 hours (cheap),
  * 2. plan segment work: KOM refreshes for corridor segments not refreshed in
  *    7 days, and the next few rides of the segment backfill (phase 09a),
- * 3. in December, continue SF2G Wrapped generation (one RPC),
+ * 3. in December, continue SF2G Wrapped generation (one RPC), and all year
+ *    one batch of past years' Wrapped (one RPC, idle once they are done),
  * 4. drain the sync queue within this invocation's subrequest budget.
  * Webhook jobs are claimed first, so a new ride usually lands within one tick.
  *
@@ -21,7 +22,7 @@ import {
   type DrainResult,
 } from "./sync-drain";
 import { reportError } from "./report-error";
-import { runWrappedTick } from "./wrapped-impl";
+import { runWrappedBackfill, runWrappedTick } from "./wrapped-impl";
 
 /** At most this many job failures are recorded per tick (one insert each). */
 export const JOB_ERRORS_REPORTED_PER_TICK = 2;
@@ -80,6 +81,13 @@ export async function runScheduledTick(cron = "manual"): Promise<DrainResult> {
     // One RPC that returns 0 once the year is done; nothing the rest of the year.
     try {
       await runWrappedTick({ create: false });
+    } catch (err) {
+      await reportError("wrapped", err, { cron });
+    }
+    // Past years: one batch for the newest past year with stale riders, and
+    // publish complete ones (migration 068). One RPC, every tick.
+    try {
+      await runWrappedBackfill();
     } catch (err) {
       await reportError("wrapped", err, { cron });
     }

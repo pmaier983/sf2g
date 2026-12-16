@@ -16,6 +16,7 @@ import {
   fetchWrappedForRiderImpl,
   generateWrappedImpl,
   publishWrappedImpl,
+  runWrappedBackfill,
   runWrappedTick,
   type WrappedDeps,
 } from "../../wrapped-impl";
@@ -112,7 +113,7 @@ describe("after publishing", () => {
 });
 
 describe("cron", () => {
-  it("creates, generates and publishes unless held", async () => {
+  it("creates and generates on 1 December, publishes from 16 December", async () => {
     await cleanup();
     const dec1 = new Date("2026-12-01T17:00:00Z");
     let left = await runWrappedTick({ create: true, now: dec1 }, admin);
@@ -120,13 +121,27 @@ describe("cron", () => {
       left = await runWrappedTick({ create: false, now: dec1 }, admin);
     }
     expect(left).toBe(0);
-    const { data } = await service
-      .from("wrapped_years")
-      .select("cutoff, published_at")
-      .eq("year", YEAR)
-      .single();
-    expect(data!.cutoff).toBe("2026-11-30");
-    expect(data!.published_at).not.toBeNull();
+    const row = async () =>
+      (
+        await service
+          .from("wrapped_years")
+          .select("cutoff, published_at")
+          .eq("year", YEAR)
+          .single()
+      ).data!;
+    expect((await row()).cutoff).toBe("2026-11-30");
+    expect((await row()).published_at).toBeNull();
+    // 16 Dec 07:00 UTC is still the 15th in LA.
+    await runWrappedTick(
+      { create: false, now: new Date("2026-12-16T07:00:00Z") },
+      admin,
+    );
+    expect((await row()).published_at).toBeNull();
+    await runWrappedTick(
+      { create: false, now: new Date("2026-12-16T17:00:00Z") },
+      admin,
+    );
+    expect((await row()).published_at).not.toBeNull();
   });
 
   it("does not publish a held year", async () => {
@@ -173,6 +188,79 @@ describe("cron", () => {
   });
 });
 
+describe("past years (backfill)", () => {
+  const PAST = 2025;
+  const dec20 = new Date("2026-12-20T17:00:00Z");
+  async function cleanupPast() {
+    await service.from("wrapped").delete().eq("year", PAST);
+    await service.from("wrapped_years").delete().eq("year", PAST);
+  }
+  async function backfill() {
+    let left = 1;
+    for (let i = 0; i < 20 && left > 0; i++) {
+      left = await runWrappedBackfill({ now: dec20 }, admin);
+    }
+    return left;
+  }
+  beforeAll(cleanupPast);
+  afterAll(cleanupPast);
+
+  it("generates a past year in batches and publishes it, never as a popup year", async () => {
+    await service
+      .from("wrapped_years")
+      .insert({ year: PAST, cutoff: `${PAST}-12-31` });
+    expect(await backfill()).toBe(0);
+    const { data: y } = await service
+      .from("wrapped_years")
+      .select("published_at")
+      .eq("year", PAST)
+      .single();
+    expect(y!.published_at).not.toBeNull();
+    const { data: decks } = await service
+      .from("wrapped")
+      .select("user_id, error")
+      .eq("year", PAST);
+    expect(decks!.length).toBeGreaterThan(0);
+    expect(decks!.filter((d) => d.error)).toEqual([]);
+    const status = await fetchMyWrappedStatusImpl(as(decks![0].user_id));
+    const past = status.find((s) => s.year === PAST)!;
+    expect(past.rides).toBeGreaterThan(0);
+    expect(typeof past.archetype).toBe("string");
+  });
+
+  it("regenerates a held past year without publishing it", async () => {
+    await service
+      .from("wrapped_years")
+      .update({ hold: true, published_at: null, generation: 2 })
+      .eq("year", PAST);
+    expect(await backfill()).toBe(0);
+    const { data } = await service
+      .from("wrapped")
+      .select("generation")
+      .eq("year", PAST);
+    expect(new Set(data!.map((d) => d.generation))).toEqual(new Set([2]));
+    const { data: y } = await service
+      .from("wrapped_years")
+      .select("published_at")
+      .eq("year", PAST)
+      .single();
+    expect(y!.published_at).toBeNull();
+  });
+
+  it("refuses to publish before 16 December", async () => {
+    await expect(
+      publishWrappedImpl(
+        {
+          year: 2027,
+          published: true,
+          now: new Date("2027-12-10T12:00:00Z"),
+        },
+        admin,
+      ),
+    ).rejects.toThrow("16 December 2027");
+  });
+});
+
 describe("API roles", () => {
   it("cannot read the tables or call the functions", async () => {
     expect((await anon.from("wrapped").select("*")).data ?? []).toEqual([]);
@@ -186,6 +274,7 @@ describe("API roles", () => {
       ["generate_wrapped", { p_year: YEAR }],
       ["admin_generate_wrapped", { p_year: YEAR }],
       ["wrapped_tick", { p_year: YEAR }],
+      ["wrapped_backfill_tick", {}],
       ["wrapped_audit", { p_year: YEAR }],
     ] as const) {
       const { error } = await anon.rpc(fn, args);
