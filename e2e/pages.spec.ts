@@ -363,8 +363,10 @@ test("wrapped: generate on the audit page, then step through a rider's deck", as
   for (let i = 1; i < total; i++) await page.keyboard.press("ArrowRight");
   await expect(dialog.locator(".wr-card")).toHaveAttribute(
     "data-slide",
-    "summary",
+    "vote",
   );
+  // Audit mode shows the split read-only: the vote buttons are disabled.
+  await expect(dialog.getByRole("button", { name: /More/ })).toBeDisabled();
   await expect(
     dialog.getByRole("button", { name: "Next", exact: true }),
   ).toBeDisabled();

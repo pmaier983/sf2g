@@ -61,7 +61,7 @@ describe("before publishing", () => {
     expect(ids).not.toContain(RIDER.gus); // no rides
     const ada = rows.find((r) => r.user_id === RIDER.ada)!;
     expect(ada.slides_present[0]).toBe("intro");
-    expect(ada.slides_present.at(-1)).toBe("summary");
+    expect(ada.slides_present.at(-1)).toBe("vote");
     expect(ada.stale).toBe(false);
     expect(ada.error).toBeNull();
     const w = await fetchWrappedForRiderImpl(
