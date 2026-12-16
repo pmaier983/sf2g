@@ -1,8 +1,9 @@
 /**
  * Admin gate for DevTools / maintenance server functions.
  *
- * The DevTools panel only renders on localhost, but its server functions are
- * deployed everywhere and their ids ship in the client bundle. Every such
+ * The DevTools panel renders on localhost and, in production, for riders in
+ * ADMIN_USER_IDS (public-config.ts). Its server functions are deployed
+ * everywhere and their ids ship in the client bundle. Every such
  * function must call `assertAdmin()` first.
  *
  * Allowed when either:
