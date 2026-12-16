@@ -85,14 +85,19 @@ export async function renderSlidePng(node: HTMLElement): Promise<Blob> {
   const { toBlob } = await import("html-to-image");
   const rect = node.getBoundingClientRect();
   const pixelRatio = SHARE_WIDTH / Math.max(rect.width, 1);
+  const options = {
+    pixelRatio,
+    cacheBust: true,
+    filter: (el: Node) =>
+      !(el instanceof HTMLElement && el.dataset.shareExclude === "true"),
+  };
   node.classList.add("wr-card--sharing");
   try {
-    const blob = await toBlob(node, {
-      pixelRatio,
-      cacheBust: true,
-      filter: (el) =>
-        !(el instanceof HTMLElement && el.dataset.shareExclude === "true"),
-    });
+    // WebKit (Safari, every iPhone browser) leaves out the background layer,
+    // photo and gradient, on the first render of a node; the second is right.
+    // A low-resolution warm-up does not help, so render twice in full.
+    await toBlob(node, options).catch(() => null);
+    const blob = await toBlob(node, options);
     if (!blob) throw new Error("empty image");
     return blob;
   } finally {
