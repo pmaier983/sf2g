@@ -132,6 +132,37 @@ export function Avatar({
   );
 }
 
+/** Overlapping profile photos (+N when there are more than `max`). */
+export function Faces({
+  people,
+  size = 26,
+  max = 12,
+}: {
+  people: WrappedPerson[];
+  size?: number;
+  max?: number;
+}) {
+  if (people.length === 0) return null;
+  const shown = people.slice(0, max);
+  const more = people.length - shown.length;
+  return (
+    <span
+      className="wr-faces"
+      role="img"
+      aria-label={people.map((p) => p.name).join(", ")}
+    >
+      {shown.map((p) => (
+        <Avatar key={p.user_id} person={p} size={size} />
+      ))}
+      {more > 0 && (
+        <span className="wr-faces__more" style={{ height: size }}>
+          +{more}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function Stat({ value, label }: { value: ReactNode; label: ReactNode }) {
   return (
     <div className="wr-stat">

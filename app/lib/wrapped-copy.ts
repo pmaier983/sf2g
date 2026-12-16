@@ -46,7 +46,7 @@ export const ARCHETYPE_TITLES: Record<ArchetypeKey, string> = {
 
 export const ARCHETYPE_BLURBS: Record<ArchetypeKey, string> = {
   fresh_legs: "Your first year of SF2G. Welcome to the bunch.",
-  connector: "Nobody rode with more different people than you.",
+  connector: "One of SF2G's most connected riders.",
   route_hero: "One of the fastest on {Route} this year.",
   route_royalty: "Few people rode {Route} more than you.",
   hmb_lunatic: "You keep choosing the long way round the coast.",
@@ -68,11 +68,33 @@ export function archetypeTitle(
   return ARCHETYPE_TITLES[key].replaceAll("{Route}", routeName(route));
 }
 
+/**
+ * Blurbs that claim first place, used only when the rider is #1 on the
+ * archetype's leaderboard. Everyone else gets ARCHETYPE_BLURBS, which never
+ * claims to beat everybody.
+ */
+export const ARCHETYPE_BLURBS_TOP: Partial<Record<ArchetypeKey, string>> = {
+  connector: "Nobody rode with more different people than you.",
+  route_hero: "The fastest on {Route} this year.",
+  route_royalty: "Nobody rode {Route} more than you.",
+  welcoming_committee: "You rode with more first-year SF2Gers than anyone.",
+  early_bird: "First on the road on {Route}, every time.",
+  route_roulette: "More routes than anyone. Why pick one?",
+  hmb_lunatic: "More Half Moon Bayways than anyone. Lunatic.",
+  regular: "More weeks on the bike than anyone.",
+  comeback: "The biggest comeback in SF2G.",
+};
+
+/** `rank`: the rider's place on the archetype's leaderboard, if known. */
 export function archetypeBlurb(
   key: ArchetypeKey,
   route: string | null,
+  rank?: number | null,
 ): string {
-  return ARCHETYPE_BLURBS[key].replaceAll("{Route}", routeName(route));
+  const text =
+    (rank === 1 ? ARCHETYPE_BLURBS_TOP[key] : undefined) ??
+    ARCHETYPE_BLURBS[key];
+  return text.replaceAll("{Route}", routeName(route));
 }
 
 export const SLIDE_EYEBROWS: Record<SlideKey, string> = {
@@ -83,11 +105,11 @@ export const SLIDE_EYEBROWS: Record<SlideKey, string> = {
   epic: "What the hell did you do?",
   crew: "Your crew",
   tow: "Tow truck",
-  solo: "Riding solo",
   memorable: "Most memorable rides",
   podiums: "Podiums",
   community: "The community",
   summary: "SF2G Wrapped",
+  vote: "Next year",
 };
 
 /** Archetype leaderboard titles; `{Route}` is the rider's main route. */
@@ -133,6 +155,20 @@ export const PODIUM_TITLES: Record<PodiumCategory, string> = {
   top_commuter: "#{rank} {Company} commuter",
 };
 
+/** One emoji per podium category, for the podiums slide. */
+export const PODIUM_EMOJI: Record<PodiumCategory, string> = {
+  most_rides: "🔁",
+  fastest: "⚡",
+  most_watts: "🔋",
+  earliest: "🌅",
+  longest_streak: "📅",
+  most_partners: "🤝",
+  most_distance: "🛣️",
+  most_rides_overall: "🚴",
+  mussel_rock: "🪨",
+  top_commuter: "🏢",
+};
+
 export const YOY_LABELS: Record<YoyKey, string> = {
   rides: "SF2Gs",
   distance_meters: "Distance",
@@ -170,11 +206,19 @@ export const COPY = {
   musselPr: "You beat the Rock",
   towCaveat:
     "Riders who averaged 0.2 m/s (about 0.5 mph) faster on rides with you than on their usual rides on that route, over 2+ shared SF2Gs.",
+  towCaveatMine: "Ranked among you and the riders you SF2G'd with this year.",
   soloCaveat:
     "Nobody can know for sure: SF2G only sees riders on SF2G, and Strava only sees people who recorded the ride.",
   fitnessYes: (n: number) =>
     `Yes. ${n === 1 ? "One way" : `${numberWord(n)} ways`}.`,
   firstFullYear: "Your first full year",
+  /** A returning rider with a thin last year (yoy.first_full_year false). */
+  quietLastYear: (rides: number, year: number) =>
+    `Only ${rides} SF2G${rides === 1 ? "" : "s"} in ${year}. Look at you now.`,
+  voteQuestion: "Next year, do you want to SF2G…",
+  voteMore: "More",
+  voteLess: "Less",
+  soloStat: "of your SF2Gs solo",
   shortSummary: "Come ride more in the new year. The bunch leaves at dawn.",
   shareText: (year: number) => `My SF2G Wrapped ${year}: sf2ging.com`,
 };

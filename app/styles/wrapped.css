@@ -675,3 +675,205 @@
 .wr-card--dense .wr-pod__col--3 .wr-pod__step {
   height: 14px;
 }
+
+/* Small podiums (several per slide on the podiums slide). */
+.wr-pod--small {
+  margin: 2px 0 0;
+  gap: 4px;
+}
+.wr-pod--small .wr-pod__name {
+  font-size: 10px;
+}
+.wr-pod--small .wr-pod__value {
+  font-size: 10px;
+}
+.wr-pod--small .wr-pod__step .wr-medal,
+.wr-pod--small .wr-pod__step .wr-rank {
+  transform: scale(0.8);
+}
+.wr-pod--small .wr-pod__col--1 .wr-pod__step {
+  height: 22px;
+}
+.wr-pod--small .wr-pod__col--2 .wr-pod__step {
+  height: 15px;
+}
+.wr-pod--small .wr-pod__col--3 .wr-pod__step {
+  height: 10px;
+}
+
+/* Podiums slide: a grid of podium cards, one per category. */
+.wr-podgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.wr-podgrid--few {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.wr-podcard {
+  min-width: 0;
+  padding: 6px 6px 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.wr-podcard__title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--wr-ink);
+}
+.wr-podgrid--few .wr-podcard__title {
+  font-size: 14px;
+}
+.wr-podcard__me {
+  margin: 2px 0 4px;
+  font-size: 10px;
+  color: var(--wr-mute);
+  text-align: center;
+}
+.wr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 0;
+}
+
+/* Overlapping profile photos. */
+.wr-faces {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+  padding-left: 6px;
+}
+.wr-faces > .wr-avatar {
+  margin-left: -6px;
+  box-shadow: 0 0 0 2px var(--wr-night);
+}
+.wr-faces__more {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--wr-mute);
+}
+.wr-memo__who {
+  margin: 2px 0;
+}
+.wr-memo__note {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Community slide: everyone's photo, scattered and faint behind the text. */
+.wr-wall {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.3;
+}
+.wr-wall img {
+  position: absolute;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.wr-wall ~ * {
+  position: relative;
+  z-index: 1;
+}
+.wr-facts {
+  margin: 6px 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--wr-ink);
+}
+.wr-facts li {
+  margin: 2px 0;
+}
+
+/* Summary: your crew and your tow truck. */
+.wr-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 8px 0;
+}
+.wr-people__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.wr-people__row {
+  display: flex;
+  gap: 10px;
+}
+.wr-person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 72px;
+  font-size: 11px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Vote slide. */
+.wr-vote {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.wr-vote__side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.wr-vote__btn {
+  width: 100%;
+  padding: 14px 8px;
+  border-radius: 14px;
+  border: 2px solid var(--wr-line);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--wr-ink);
+  font: 700 18px var(--wr-display);
+  cursor: pointer;
+}
+.wr-vote__btn:disabled {
+  cursor: default;
+}
+.wr-vote__btn:not(:disabled):hover,
+.wr-vote__btn:focus-visible {
+  border-color: var(--wr-dawn);
+}
+.wr-vote__side--mine .wr-vote__btn {
+  border-color: var(--wr-dawn);
+  background: rgba(255, 138, 61, 0.25);
+}
+.wr-vote__pct {
+  font: 700 30px var(--wr-display);
+}
+.wr-vote__n {
+  font-size: 12px;
+  color: var(--wr-mute);
+}
+.wr-chips .wr-chip {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--wr-ink);
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}

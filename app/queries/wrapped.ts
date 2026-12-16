@@ -91,3 +91,15 @@ export function myWrappedPhotosQueryOptions(year: number, preview = false) {
     retry: false,
   });
 }
+
+/** ['wrappedVotes', year] — the "more or less next year?" split. */
+export function wrappedVotesQueryOptions(year: number) {
+  return queryOptions({
+    queryKey: ["wrappedVotes", year] as const,
+    queryFn: async () => {
+      const { fetchWrappedVotes } = await import("../server/wrapped");
+      return fetchWrappedVotes({ data: { year } });
+    },
+    staleTime: 30_000,
+  });
+}

@@ -545,6 +545,9 @@ isOneToOne: false
 "admin_wrapped_refresh_strava":
 { Args: { "p_year": number }; Returns: Json
                            },
+"admin_wrapped_release":
+{ Args: { "p_released": boolean,"p_user": string,"p_year": number }; Returns: boolean
+                           },
 "batch_update_ride_classifications":
 { Args: { "updates": Json }; Returns: number
                            },
@@ -838,6 +841,12 @@ isOneToOne: false
                            },
 "wrapped_tick":
 { Args: { "p_create"?: boolean,"p_limit"?: number,"p_year": number }; Returns: number
+                           },
+"wrapped_vote":
+{ Args: { "p_choice": string,"p_user": string,"p_year": number }; Returns: Json
+                           },
+"wrapped_vote_results":
+{ Args: { "p_user": string,"p_year": number }; Returns: Json
                            }
           }
           Enums: {

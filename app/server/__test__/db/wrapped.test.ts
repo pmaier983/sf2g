@@ -156,13 +156,23 @@ ride(U.a, "2029-12-01", { speed: 7.0 });
 // A, 2030: 5 rides with B (A fast), 5 with C (A slow), 10 solo getting faster.
 const withB = weekly("2030-02-06", 5).map((date) => {
   const a = ride(U.a, date, { speed: 8.5, destination_company: "apple" });
-  const b = ride(U.b, date, { speed: 8.5, destination_company: "apple" });
+  // B's power: source unknown (device_watts null) — counts for most watts.
+  const b = ride(U.b, date, {
+    speed: 8.5,
+    destination_company: "apple",
+    average_watts: 260,
+  });
   together(a, b);
   return a;
 });
 const withC = weekly("2030-03-12", 5).map((date) => {
   const a = ride(U.a, date, { speed: 7.0, destination_company: "apple" });
-  const c = ride(U.c, date, { speed: 7.0 });
+  // C's power is Strava's estimate (device_watts false) — left out.
+  const c = ride(U.c, date, {
+    speed: 7.0,
+    average_watts: 400,
+    device_watts: false,
+  });
   together(a, c);
   return a;
 });
@@ -215,6 +225,7 @@ for (const u of [U.f, U.g]) {
   weekly("2030-01-09", 8).forEach((d, i) =>
     ride(u, d, {
       speed: 7.0,
+      ...(u === U.g ? { average_watts: 250 } : {}),
       segment_efforts_fetched_at:
         u === U.f && i >= 6 ? null : "2025-01-01T00:00:00Z",
     }),
@@ -440,7 +451,7 @@ function expectValid(w: WrappedData) {
   expect(typeof w.backgrounds).toBe("object");
   const slides = slidesFor(w);
   expect(slides[0]).toBe("intro");
-  expect(slides.at(-1)).toBe("summary");
+  expect(slides.at(-1)).toBe("vote");
 }
 
 describe("coverage: every fixture rider in 2026", () => {
@@ -580,10 +591,11 @@ describe("2030 scenario", () => {
     ]);
     expect(JSON.stringify(l)).not.toContain(U.e);
     expect(slidesFor(a).indexOf("tow")).toBe(slidesFor(a).indexOf("crew") + 1);
-    // C has a crew but tows nobody: the leaderboard, with 0 riders.
+    // The leaderboard is personal: C rode only with A, so C's has A alone,
+    // too few to show (B tows A but never rode with C).
     const c = (await compute(U.c))!;
-    expect(c.tow?.riders).toBe(0);
-    expect(c.tow?.ladder.rows.some((r) => r.user_id === U.c)).toBe(false);
+    expect(c.crew).not.toBeNull();
+    expect(c.tow ?? null).toBeNull();
   });
 
   it("leaves the deauthorized rider out of every list", async () => {
@@ -617,6 +629,42 @@ describe("2030 scenario", () => {
         (p) => p.category === "most_rides" && p.route === "skyline",
       ),
     ).toBeUndefined(); // rank 5
+  });
+
+  it("ranks most watts by average watts, leaving out Strava's estimates", async () => {
+    // B 260 (source unknown), G 250 (unknown), A 218 (power meter); C's 400
+    // are Strava estimates and do not count.
+    const b = (await compute(U.b))!;
+    const w = b.podiums.find(
+      (p) => p.category === "most_watts" && p.route === "skyline",
+    )!;
+    expect(w.top.map((t) => [t.user_id, t.value, t.rank])).toEqual([
+      [U.b, 260, 1],
+      [U.g, 250, 2],
+      [U.a, 218, 3],
+    ]);
+  });
+
+  it("ranks memorable rides by kudos and comments, with who was there", () => {
+    const m = a.memorable!.rides;
+    expect(m.map((r) => r.score)).toEqual(
+      [...m.map((r) => r.score)].sort((x, y) => y - x),
+    );
+    // The epic ride: 40 kudos + 3 x 6 comments.
+    expect(m[0].score).toBe(58);
+    const shared = m.find((r) => r.group_size > 1);
+    if (shared) expect(shared.riders?.length).toBeGreaterThan(0);
+    for (const r of m) expect(Array.isArray(r.riders)).toBe(true);
+  });
+
+  it("fills the community wall and stats", () => {
+    const c = a.community;
+    expect(c.people!.map((p) => p.user_id)).not.toContain(U.e);
+    expect(c.people!.length).toBe(c.riders);
+    expect(c.solo_rides).toBeGreaterThan(0);
+    expect(c.busiest_weekday?.rides).toBeGreaterThan(0);
+    expect(c.busiest_month?.rides).toBeGreaterThan(0);
+    expect(c.busiest_day?.riders).toBeGreaterThanOrEqual(2);
   });
 
   it("ranks Mussel Rock among opted-in riders with segment data only", () => {
@@ -685,7 +733,8 @@ describe("2030 scenario", () => {
     );
     expect(l.rows.length).toBeLessThanOrEqual(11);
     expect(JSON.stringify(l)).not.toContain(U.e);
-    expect(slidesFor(a)).toContain("solo");
+    // No solo slide: its leaderboard sits on the podiums slide.
+    expect(slidesFor(a)).toContain("podiums");
   });
 
   it("applies archetype precedence and the part-time subline", async () => {
@@ -731,15 +780,15 @@ describe("2030 scenario", () => {
         "no_photos",
       ]),
     );
-    // Everyone gets the solo callout, even a short deck (migration 066).
+    // Everyone gets the solo stat (on the summary), even a short deck.
     expect(d.solo).toMatchObject({ rides: 1, sf2g_solo: 1 });
     expect(d.tow ?? null).toBeNull();
     expect(slidesFor(d)).toEqual([
       "intro",
       "archetype",
-      "solo",
       "community",
       "summary",
+      "vote",
     ]);
   });
 
@@ -865,6 +914,79 @@ describe("generate_wrapped", () => {
   });
 });
 
+describe("per-rider publish and the next-year vote", () => {
+  // Uses the rows generate_wrapped wrote above; the year is unpublished.
+  it("publishes one rider's deck alone, and hides it again", async () => {
+    const status = async () =>
+      (await db.rpc("wrapped_status", { p_user: U.b })).data as unknown[];
+    expect(await status()).toEqual([]);
+    const { data: ok } = await db.rpc("admin_wrapped_release", {
+      p_user: U.b,
+      p_year: YEAR,
+      p_released: true,
+    });
+    expect(ok).toBe(true);
+    expect(await status()).toHaveLength(1);
+    const { data: deck } = await db.rpc("wrapped_for_rider", {
+      p_user: U.b,
+      p_year: YEAR,
+    });
+    expect(deck).not.toBeNull();
+    const { data: other } = await db.rpc("wrapped_for_rider", {
+      p_user: U.c,
+      p_year: YEAR,
+    });
+    expect(other).toBeNull();
+    await db.rpc("admin_wrapped_release", {
+      p_user: U.b,
+      p_year: YEAR,
+      p_released: false,
+    });
+    expect(await status()).toEqual([]);
+    const { error } = await anon.rpc("admin_wrapped_release", {
+      p_user: U.b,
+      p_year: YEAR,
+      p_released: true,
+    });
+    expect(error).not.toBeNull();
+  });
+
+  it("keeps one vote per rider and returns the split with faces", async () => {
+    type R = {
+      mine: string | null;
+      more: { count: number; riders: { user_id: string }[] };
+      less: { count: number; riders: { user_id: string }[] };
+    };
+    const vote = async (u: string, c: string) => {
+      const { data, error } = await db.rpc("wrapped_vote", {
+        p_user: u,
+        p_year: YEAR,
+        p_choice: c,
+      });
+      if (error) throw new Error(error.message);
+      return data as unknown as R;
+    };
+    await vote(U.a, "more");
+    await vote(U.b, "less");
+    const r = await vote(U.b, "more"); // changed their mind
+    expect(r.mine).toBe("more");
+    expect(r.more.count).toBe(2);
+    expect(r.less.count).toBe(0);
+    expect(r.more.riders[0].user_id).toBe(U.b); // the rider first
+    const { error: bad } = await db.rpc("wrapped_vote", {
+      p_user: U.e,
+      p_year: YEAR,
+      p_choice: "more",
+    });
+    expect(bad).not.toBeNull(); // no Wrapped
+    const { error: anonErr } = await anon.rpc("wrapped_vote_results", {
+      p_user: U.a,
+      p_year: YEAR,
+    });
+    expect(anonErr).not.toBeNull();
+  });
+});
+
 describe("admin_wrapped_refresh_strava", () => {
   it("queues a history re-fetch per active rider and the year's missing segment efforts", async () => {
     const before = await check(
@@ -898,6 +1020,13 @@ describe("admin_wrapped_refresh_strava", () => {
         jobs!.filter((j) => j.kind === "backfill").map((j) => j.user_id),
       );
       expect(backfill.has(U.a)).toBe(true);
+      // This year only: the drain stops paging at 1 January.
+      const aJob = jobs!.find(
+        (j) => j.kind === "backfill" && j.user_id === U.a,
+      );
+      expect((aJob!.payload as { until?: number }).until).toBe(
+        Date.UTC(YEAR, 0, 1) / 1000,
+      );
       expect(backfill.has(U.e)).toBe(false); // deauthorized
       const segRides = jobs!
         .filter((j) => j.kind === "segment_efforts")

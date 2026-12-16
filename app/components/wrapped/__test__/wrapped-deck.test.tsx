@@ -30,6 +30,8 @@ vi.mock("../../../server/wrapped", () => ({
   fetchWrappedAudit: vi.fn(),
   fetchWrappedForRider: vi.fn(),
   fetchWrappedYears: vi.fn(),
+  fetchWrappedVotes: vi.fn(async () => null),
+  castWrappedVote: vi.fn(),
 }));
 vi.mock("../../../server/auth", () => ({
   getCurrentUser: vi.fn(),
@@ -44,9 +46,29 @@ const { WrappedModal, openWrapped } = await import("../WrappedModal");
 
 const full = fixture as unknown as WrappedData;
 
+/** A crew from the fixture's other riders (Ben shares no rider twice). */
+function withCrew(d: WrappedData): WrappedData {
+  const others = (d.community.people ?? []).filter(
+    (p) => p.user_id !== d.rider.user_id,
+  );
+  d.crew = {
+    top: others.slice(0, 5).map((p, i) => ({
+      ...p,
+      shared_rides: 9 - i,
+      last_ride_date: "2026-10-13",
+      delta_mps: null,
+      chip: null,
+    })),
+    partner_count: others.length,
+    shared_rides: 20,
+    biggest_group: null,
+  };
+  return d;
+}
+
 /** Full deck with every optional block filled (puller, scenic, effect too). */
 function richest(): WrappedData {
-  const d = structuredClone(full);
+  const d = withCrew(structuredClone(full));
   const [b0, b1] = d.crew!.top;
   d.crew!.top[0].chip = "puller";
   d.crew!.top[1].chip = "scenic";
@@ -167,11 +189,11 @@ describe("WrappedDeck", () => {
       "epic",
       "crew",
       "tow",
-      "solo",
       "memorable",
       "podiums",
       "community",
       "summary",
+      "vote",
     ]);
   });
 
@@ -194,7 +216,7 @@ describe("WrappedDeck", () => {
     expect(slideKey()).toBe("tow");
     const text = deckText();
     expect(text).toContain("4riders went faster with you");
-    expect(text).toContain("#2 tow truck in SF2G this year.");
+    expect(text).toContain("#2 tow truck among your riding partners.");
     expect(text).toContain("Tow trucks: riders pulled faster");
     expect(document.querySelectorAll(".wr-pod__col").length).toBe(3);
   });
@@ -265,45 +287,175 @@ describe("WrappedDeck", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("calls out solo SF2Gs from SF2G and Strava, with a podium", async () => {
-    const d = structuredClone(full);
-    d.solo = {
-      rides: 20,
-      sf2g_solo: 12,
-      strava_solo: 7,
-      strava_known: 15,
-      both_solo: 6,
-      ladder: { ...d.solo!.ladder!, metric: "solo_both" },
-    };
-    await mount(<WrappedDeck data={d} />);
-    const at = slidesFor(d).indexOf("solo");
+  it("puts each podium on real steps with an emoji, plus the solo leaderboard", async () => {
+    await mount(<WrappedDeck data={full} />);
+    const at = slidesFor(full).indexOf("podiums");
     for (let i = 0; i < at; i++)
       fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(slideKey()).toBe("solo");
-    const text = deckText();
-    expect(text).toContain("6solo SF2Gs");
-    expect(text).toContain("12 / 20");
-    expect(text).toContain("7 / 15");
-    expect(text).toContain("Nobody can know for sure");
-    expect(text).toContain("Most solo SF2Gs");
-    expect(document.querySelectorAll(".wr-pod__col").length).toBe(3);
+    expect(slideKey()).toBe("podiums");
+    const cards = document.querySelectorAll(".wr-podcard");
+    expect(cards.length).toBe(full.podiums.length + 1);
+    for (const c of cards) {
+      expect(c.querySelectorAll(".wr-pod__col").length).toBeGreaterThan(0);
+      expect(c.querySelector(".wr-avatar, .wr-avatar--empty")).not.toBeNull();
+    }
+    expect(deckText()).toContain("🔁");
+    expect(deckText()).toContain("Most solo SF2Gs");
+    expect(document.querySelector(".wr-pod__col--me")).not.toBeNull();
   });
 
-  it("shows only the SF2G count when Strava has no group data yet", async () => {
+  it("keeps many podiums tidy: 8 cards at most, the rest as chips", async () => {
     const d = structuredClone(full);
-    d.solo = {
-      ...d.solo!,
-      sf2g_solo: 9,
-      strava_known: 0,
-      strava_solo: 0,
-      both_solo: 0,
-    };
+    const p = d.podiums[0];
+    d.podiums = Array.from({ length: 11 }, (_, i) => ({
+      ...p,
+      route: null,
+      company: `co${i}`,
+      category: "top_commuter" as const,
+    }));
     await mount(<WrappedDeck data={d} />);
-    const at = slidesFor(d).indexOf("solo");
+    const at = slidesFor(d).indexOf("podiums");
     for (let i = 0; i < at; i++)
       fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(deckText()).toContain("9solo SF2Gs");
-    expect(deckText()).not.toContain("Strava saw nobody else");
+    expect(document.querySelectorAll(".wr-podcard").length).toBe(8);
+    expect(document.querySelectorAll(".wr-chips .wr-chip").length).toBe(4);
+  });
+
+  it("shows the crew with photos, not numbers", async () => {
+    const d = richest();
+    await mount(<WrappedDeck data={d} />);
+    const at = slidesFor(d).indexOf("crew");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const rows = document.querySelectorAll(".wr-list .wr-row");
+    expect(rows.length).toBe(d.crew!.top.length);
+    for (const r of rows) {
+      expect(r.querySelector(".wr-avatar, .wr-avatar--empty")).not.toBeNull();
+      expect(r.querySelector(".wr-medal, .wr-rank")).toBeNull();
+    }
+  });
+
+  it("only claims first place for the rider who is first", async () => {
+    const d = structuredClone(full);
+    d.archetype.key = "connector";
+    d.archetype.ladders = [
+      {
+        ...d.archetype.ladders[0],
+        archetype: "connector",
+        metric: "partners",
+        rows: d.archetype.ladders[0].rows.map((r, i) => ({
+          ...r,
+          rank: r.me ? 3 : i + 1,
+        })),
+      },
+    ];
+    await mount(<WrappedDeck data={d} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).not.toContain("Nobody rode with more");
+    expect(deckText()).toContain("One of SF2G's most connected riders.");
+    cleanup();
+    d.archetype.ladders[0].rows = d.archetype.ladders[0].rows.map((r) => ({
+      ...r,
+      rank: r.me ? 1 : 2,
+    }));
+    await mount(<WrappedDeck data={d} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).toContain("Nobody rode with more different people");
+  });
+
+  it("does not call a returning rider's year their first full one", async () => {
+    const d = structuredClone(full);
+    d.yoy = { ...d.yoy!, thin_previous: true, first_full_year: false };
+    d.yoy.rows = d.yoy.rows.map((r) =>
+      r.key === "rides" ? { ...r, previous: 1 } : r,
+    );
+    await mount(<WrappedDeck data={d} />);
+    const at = slidesFor(d).indexOf("yoy");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).toContain("Only 1 SF2G in 2025. Look at you now.");
+    expect(deckText()).not.toContain("Your first full year");
+  });
+
+  it("scatters everyone's photo behind the community slide, with fun stats", async () => {
+    await mount(<WrappedDeck data={full} />);
+    const at = slidesFor(full).indexOf("community");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const wall = document.querySelector(".wr-wall")!;
+    expect(wall.getAttribute("aria-hidden")).toBe("true");
+    expect(wall.querySelectorAll("img").length).toBe(
+      full.community.people!.filter((p) => p.avatar_url).length,
+    );
+    expect(deckText()).toContain("Favourite day: Tuesdays");
+    expect(deckText()).toContain("Biggest month: September");
+    expect(deckText()).toContain("ridden solo");
+  });
+
+  it("rounds up with the crew, the tow truck and the solo share", async () => {
+    const d = richest();
+    await mount(<WrappedDeck data={d} />);
+    const at = slidesFor(d).indexOf("summary");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const people = document.querySelector(".wr-people")!;
+    expect(people.textContent).toContain("Your crew");
+    expect(people.textContent).toContain("Your tow truck");
+    expect(people.querySelectorAll(".wr-person").length).toBe(4);
+    // 5 of 16 (Strava's view, which knows 14 of the 16 rides).
+    expect(deckText()).toContain("31%of your SF2Gs solo");
+  });
+
+  it("asks more or less next year, then shows the split with photos", async () => {
+    const onVote = vi.fn();
+    const people = full.community.people!;
+    const results = {
+      mine: null,
+      more: { count: 3, riders: people.slice(0, 3) },
+      less: { count: 1, riders: people.slice(3, 4) },
+    };
+    const d = full;
+    await mount(<WrappedDeck data={d} vote={{ results, onVote }} />);
+    const at = slidesFor(d).indexOf("vote");
+    expect(at).toBe(slidesFor(d).length - 1);
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).not.toContain("75%");
+    fireEvent.click(screen.getByRole("button", { name: /More/ }));
+    expect(onVote).toHaveBeenCalledWith("more");
+    expect(deckText()).toContain("Pick one to see how the rest of SF2G voted");
+  });
+
+  it("shows the vote split with photos once the rider has voted", async () => {
+    const people = full.community.people!;
+    const results = {
+      mine: "more" as const,
+      more: { count: 3, riders: people.slice(0, 3) },
+      less: { count: 1, riders: people.slice(3, 4) },
+    };
+    await mount(
+      <WrappedDeck data={full} vote={{ results, onVote: vi.fn() }} />,
+    );
+    const at = slidesFor(full).indexOf("vote");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).toContain("75%");
+    expect(deckText()).toContain("25%");
+    expect(
+      screen.getByRole("button", { name: /More/ }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(document.querySelectorAll(".wr-vote .wr-faces").length).toBe(2);
+  });
+
+  it("shows who rode each memorable ride", async () => {
+    await mount(<WrappedDeck data={full} />);
+    const at = slidesFor(full).indexOf("memorable");
+    for (let i = 0; i < at; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const withRiders = full.memorable!.rides.filter(
+      (r) => (r.riders?.length ?? 0) > 0,
+    ).length;
+    expect(document.querySelectorAll(".wr-memo__who").length).toBe(withRiders);
   });
 
   it("shows each memorable ride's name, details and Strava description", async () => {
@@ -324,14 +476,26 @@ describe("WrappedDeck", () => {
   it("renders with every optional block null", async () => {
     const d = nulled();
     await mount(<WrappedDeck data={d} />);
-    expect(walk(d)).toEqual(["intro", "archetype", "community", "summary"]);
+    expect(walk(d)).toEqual([
+      "intro",
+      "archetype",
+      "community",
+      "summary",
+      "vote",
+    ]);
   });
 
   it("renders the short deck for a one-ride rider", async () => {
     const d = shortDeck();
     await mount(<WrappedDeck data={d} />);
     expect(deckText()).toMatch(/You rode Skyline with 4 others on 12 May/i);
-    expect(walk(d)).toEqual(["intro", "archetype", "community", "summary"]);
+    expect(walk(d)).toEqual([
+      "intro",
+      "archetype",
+      "community",
+      "summary",
+      "vote",
+    ]);
   });
 
   it("navigates with the arrow keys", async () => {

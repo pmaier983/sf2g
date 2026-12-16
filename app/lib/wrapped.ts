@@ -188,6 +188,8 @@ export interface YoyRow {
 
 export interface Yoy {
   thin_previous: boolean;
+  /** First SF2G ever was last year (migration 067; absent before). */
+  first_full_year?: boolean;
   rows: YoyRow[];
 }
 
@@ -359,8 +361,11 @@ export interface MemorableRide extends WrappedRideRef {
   group_size: number;
   group_ride_id: string | null;
   photo_count: number | null;
+  /** kudos + 3 x comments (migration 067) */
   score: number;
   reasons: MemorableReason[];
+  /** Other SF2G riders on the ride (migration 067; absent before). */
+  riders?: WrappedPerson[];
 }
 
 export interface Memorable {
@@ -401,6 +406,16 @@ export interface Community {
   group_rides: number;
   biggest_group: GroupRef | null;
   fitness_trend: { median_change: number; riders: number } | null;
+  /** Migration 067 (absent on older snapshots): everyone who rode, and more. */
+  people?: WrappedPerson[];
+  total_elevation_meters?: number;
+  total_moving_seconds?: number;
+  solo_rides?: number;
+  kudos_total?: number;
+  busiest_day?: { ride_date: string; riders: number } | null;
+  /** ISO weekday: 1 = Monday */
+  busiest_weekday?: { isodow: number; rides: number } | null;
+  busiest_month?: { month: number; rides: number } | null;
 }
 
 export type Nudge =
@@ -466,11 +481,11 @@ export type SlideKey =
   | "epic"
   | "crew"
   | "tow"
-  | "solo"
   | "memorable"
   | "podiums"
   | "community"
-  | "summary";
+  | "summary"
+  | "vote";
 
 export interface WrappedData {
   version: 1;
@@ -509,10 +524,9 @@ export function slidesFor(d: WrappedData): SlideKey[] {
   if (!short && d.epic) out.push("epic");
   if (d.crew) out.push("crew");
   if (d.crew && d.tow) out.push("tow");
-  if (d.solo) out.push("solo");
   if (!short && d.memorable) out.push("memorable");
-  if (!short && d.podiums.length > 0) out.push("podiums");
-  out.push("community", "summary");
+  if (!short && (d.podiums.length > 0 || d.solo?.ladder)) out.push("podiums");
+  out.push("community", "summary", "vote");
   return out;
 }
 
@@ -531,6 +545,8 @@ export interface WrappedAuditRow {
   generated_at: string;
   stale: boolean;
   dismissed: boolean;
+  /** Published to this rider alone (migration 067). */
+  released?: boolean;
   error: string | null;
   slides_present: SlideKey[];
   archetype: ArchetypeKey | null;
@@ -562,4 +578,19 @@ export function shouldAutoOpen(
     })
     .sort((a, b) => b.year - a.year);
   return open[0] ?? null;
+}
+
+/** "More or less SF2G next year?" (migration 067, wrapped_vote_results). */
+export type VoteChoice = "more" | "less";
+
+export interface VoteSide {
+  count: number;
+  /** Up to 60, the rider first, then riders with a photo. */
+  riders: WrappedPerson[];
+}
+
+export interface VoteResults {
+  mine: VoteChoice | null;
+  more: VoteSide;
+  less: VoteSide;
 }

@@ -87,7 +87,40 @@ export const fetchWrappedAvatarBytes = createServerFn({ method: "POST" })
     return (await impl()).fetchWrappedAvatarBytesImpl(data);
   });
 
+export const fetchWrappedVotes = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
+  .handler(async ({ data }) => (await impl()).fetchWrappedVotesImpl(data));
+
+export const castWrappedVote = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => ({
+    year: yearOf(input),
+    choice: (input as { choice?: unknown }).choice,
+  }))
+  .handler(async ({ data }) => {
+    const m = await impl();
+    return m.castWrappedVoteImpl({
+      year: data.year,
+      choice: m.parseVoteChoice(data),
+    });
+  });
+
 // --- Admin -------------------------------------------------------------------
+
+export const releaseWrapped = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => {
+    const o = (input ?? {}) as { userId?: unknown; released?: unknown };
+    if (typeof o.userId !== "string" || !UUID.test(o.userId))
+      throw new Error("userId must be a UUID");
+    return {
+      year: yearOf(input),
+      userId: o.userId,
+      released: o.released === true,
+    };
+  })
+  .handler(async ({ data }) => {
+    await assertAdmin();
+    return (await impl()).releaseWrappedImpl(data);
+  });
 
 export const generateWrapped = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => input)

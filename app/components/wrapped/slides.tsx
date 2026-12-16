@@ -12,7 +12,10 @@ import type {
   LadderMetric,
   LadderRow,
   Podium,
+  VoteChoice,
+  VoteResults,
   WrappedData,
+  WrappedPerson,
   YoyRow,
 } from "../../lib/wrapped";
 import {
@@ -23,6 +26,7 @@ import {
   IMPROVEMENT_LABELS,
   ladderTitle,
   MEMORABLE_REASONS,
+  PODIUM_EMOJI,
   PODIUM_TITLES,
   routeName,
   SLIDE_EYEBROWS,
@@ -33,6 +37,7 @@ import {
   Avatar,
   CompanyGlyph,
   companyLabel,
+  Faces,
   Medal,
   PrBadge,
   Rider,
@@ -48,6 +53,14 @@ export interface SlideProps {
   links: boolean;
   /** strava_activity_id → Strava description, fetched live (rider mode only) */
   notes?: Map<number, string>;
+  /** The last slide's vote: results, and a handler when the rider can vote. */
+  vote?: VoteProps;
+}
+
+export interface VoteProps {
+  results?: VoteResults | null;
+  onVote?: (choice: VoteChoice) => void;
+  busy?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -143,6 +156,47 @@ export function ladderValue(
   }
 }
 
+type StepRow = WrappedPerson & { value: number; rank: number; me?: boolean };
+
+/** 2nd, 1st, 3rd on podium steps, with profile photos. */
+export function PodiumSteps({
+  rows,
+  value,
+  links,
+  small = false,
+}: {
+  rows: StepRow[];
+  value: (v: number) => string;
+  links: boolean;
+  small?: boolean;
+}) {
+  const top = rows.slice(0, 3);
+  const order = [top[1], top[0], top[2]].filter((r): r is StepRow => !!r);
+  return (
+    <div className={`wr-pod${small ? " wr-pod--small" : ""}`}>
+      {order.map((r) => {
+        const place = top.indexOf(r) + 1;
+        const size = small ? (place === 1 ? 34 : 28) : place === 1 ? 52 : 40;
+        return (
+          <div
+            key={r.user_id}
+            className={`wr-pod__col wr-pod__col--${place}${r.me ? " wr-pod__col--me" : ""}`}
+          >
+            <Avatar person={r} size={size} />
+            <span className="wr-pod__name">
+              {r.me ? <b>You</b> : <Rider person={r} linked={links} />}
+            </span>
+            <span className="wr-pod__value">{value(r.value)}</span>
+            <div className="wr-pod__step">
+              <Medal rank={r.rank} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * A leaderboard as a podium: 2nd, 1st, 3rd on steps with avatars, then the
  * next `listMax` places as rows, then the rider's own row when lower.
@@ -159,39 +213,18 @@ export function LadderPodium({
   listMax: number;
 }) {
   const title = ladderTitle(ladder.metric, ladder.route);
-  const top = ladder.rows.slice(0, 3);
   const rest = ladder.rows.slice(3);
   const shown = rest.slice(0, listMax);
   const me = rest.slice(listMax).find((r) => r.me);
-  const order = [top[1], top[0], top[2]].filter((r): r is LadderRow => !!r);
   const value = (v: number) => ladderValue(ladder.metric, v, unit);
   return (
     <div className="wr-ladder" aria-label={title}>
       <p className="wr-label">{title}</p>
-      <div className="wr-pod">
-        {order.map((r) => {
-          const place = top.indexOf(r) + 1;
-          return (
-            <div
-              key={r.user_id}
-              className={`wr-pod__col wr-pod__col--${place}${r.me ? " wr-pod__col--me" : ""}`}
-            >
-              <Avatar person={r} size={place === 1 ? 52 : 40} />
-              <span className="wr-pod__name">
-                {r.me ? <b>You</b> : <Rider person={r} linked={links} />}
-              </span>
-              <span className="wr-pod__value">{value(r.value)}</span>
-              <div className="wr-pod__step">
-                <Medal rank={r.rank} />
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <PodiumSteps rows={ladder.rows} value={value} links={links} />
       {[...shown, ...(me ? [me] : [])].map((r) => (
         <div key={r.user_id} className={`wr-row${r.me ? " wr-row--me" : ""}`}>
           <span className="wr-row__who">
-            <Medal rank={r.rank} />
+            <span className="wr-rank">{r.rank}</span>
             <Avatar person={r} size={22} />
             {r.me ? <b>You</b> : <Rider person={r} linked={links} />}
           </span>
@@ -219,7 +252,13 @@ export function ArchetypeSlide({ data, unit, links }: SlideProps) {
           Part-time {archetypeTitle(a.secondary, a.route)}
         </p>
       )}
-      <p>{archetypeBlurb(a.key, a.route)}</p>
+      <p>
+        {archetypeBlurb(
+          a.key,
+          a.route,
+          a.ladders?.[0]?.rows.find((r) => r.me)?.rank,
+        )}
+      </p>
       {(a.ladders ?? []).map((l) => (
         <LadderPodium
           key={l.archetype}
@@ -430,7 +469,14 @@ export function YoySlide({ data, unit }: SlideProps) {
     return (
       <>
         <p className="wr-eyebrow">This year vs last</p>
-        <h2>{COPY.firstFullYear}</h2>
+        <h2>
+          {y.first_full_year === false
+            ? COPY.quietLastYear(
+                y.rows.find((r) => r.key === "rides")?.previous ?? 0,
+                data.year - 1,
+              )
+            : COPY.firstFullYear}
+        </h2>
         <div className="wr-list">
           {rows.map((r) => (
             <div className="wr-row" key={r.key}>
@@ -622,7 +668,7 @@ export function CrewSlide({ data, unit, links }: SlideProps) {
         {c.top.map((m, i) => (
           <div className="wr-row" key={m.user_id}>
             <span className="wr-row__who">
-              <Medal rank={i + 1} />
+              <Avatar person={m} size={i === 0 ? 30 : 24} />
               <Rider person={m} linked={links} />
               {m.chip === "puller" && (
                 <span className="wr-chip wr-chip--fast">{COPY.pullerChip}</span>
@@ -687,7 +733,7 @@ export function CrewSlide({ data, unit, links }: SlideProps) {
 }
 
 // ---------------------------------------------------------------------------
-// 6b. Tow truck, 6c. Solo
+// 6b. Tow truck
 // ---------------------------------------------------------------------------
 /** Tow truck: how many riders went faster with you, and who pulled most. */
 export function TowSlide({ data, unit, links }: SlideProps) {
@@ -702,46 +748,18 @@ export function TowSlide({ data, unit, links }: SlideProps) {
           <div className="wr-big">{f.int(t.riders)}</div>
           <h2>rider{t.riders === 1 ? "" : "s"} went faster with you</h2>
           {me && me.rank <= 3 && (
-            <p className="wr-flag">#{me.rank} tow truck in SF2G this year.</p>
+            <p className="wr-flag">
+              #{me.rank} tow truck among your riding partners.
+            </p>
           )}
         </>
       ) : (
         <h2>The tow trucks</h2>
       )}
-      <p className="wr-sub">{COPY.towCaveat}</p>
+      <p className="wr-sub">
+        {COPY.towCaveat} {COPY.towCaveatMine}
+      </p>
       <LadderPodium ladder={t.ladder} unit={unit} links={links} listMax={4} />
-    </>
-  );
-}
-
-export function SoloSlide({ data, unit, links }: SlideProps) {
-  const s = data.solo;
-  if (!s) return null;
-  const strava = s.strava_known > 0;
-  return (
-    <>
-      <p className="wr-eyebrow">{SLIDE_EYEBROWS.solo}</p>
-      <div className="wr-big">{f.int(strava ? s.both_solo : s.sf2g_solo)}</div>
-      <h2>solo SF2G{(strava ? s.both_solo : s.sf2g_solo) === 1 ? "" : "s"}</h2>
-      {(strava ? s.both_solo : s.sf2g_solo) === 0 && (
-        <p className="wr-flag">Not one SF2G alone. Always had company.</p>
-      )}
-      <div className="wr-grid">
-        <Stat
-          value={`${f.int(s.sf2g_solo)} / ${f.int(s.rides)}`}
-          label="no other SF2G rider"
-        />
-        {strava && (
-          <Stat
-            value={`${f.int(s.strava_solo)} / ${f.int(s.strava_known)}`}
-            label="Strava saw nobody else"
-          />
-        )}
-      </div>
-      <p className="wr-sub">{COPY.soloCaveat}</p>
-      {s.ladder && (
-        <LadderPodium ladder={s.ladder} unit={unit} links={links} listMax={3} />
-      )}
     </>
   );
 }
@@ -793,6 +811,11 @@ export function MemorableSlide({ data, unit, notes }: SlideProps) {
               </div>
               {i > 0 && r.name && <p className="wr-memo__name">{r.name}</p>}
               {note && <p className="wr-memo__note">{note}</p>}
+              {(r.riders?.length ?? 0) > 0 && (
+                <div className="wr-memo__who">
+                  <Faces people={r.riders!} size={22} max={8} />
+                </div>
+              )}
               <p className="wr-sub">{memorableDetails(r, unit)}</p>
             </div>
           );
@@ -838,63 +861,84 @@ function podiumValue(p: Podium, v: number, unit: UnitSystem): string {
   }
 }
 
+/** Cards shown as podiums; further podiums become a line of chips. */
+export const MAX_PODIUM_CARDS = 8;
+
 export function PodiumsSlide({ data, unit, links }: SlideProps) {
   const ps = data.podiums;
-  if (ps.length === 0) return null;
-  const full = ps.slice(0, 4);
-  const rest = ps.slice(4);
+  const solo = data.solo?.ladder ?? null;
+  if (ps.length === 0 && !solo) return null;
+  const cards = ps.slice(0, solo ? MAX_PODIUM_CARDS - 1 : MAX_PODIUM_CARDS);
+  const chips = ps.slice(cards.length);
+  const wins = ps.filter((p) => p.rank === 1).length;
+  const few = cards.length + (solo ? 1 : 0) <= 2;
+  const soloMe = solo?.rows.find((r) => r.me);
+  const soloValue = (v: number) => ladderValue(solo!.metric, v, unit);
   return (
     <>
       <p className="wr-eyebrow">Podiums</p>
       <h2>
-        {ps.filter((p) => p.rank === 1).length > 0
-          ? `${ps.filter((p) => p.rank === 1).length}× number one`
-          : `${ps.length} podium${ps.length === 1 ? "" : "s"}`}
+        {wins > 0
+          ? `${wins}× number one`
+          : ps.length > 0
+            ? `${ps.length} podium${ps.length === 1 ? "" : "s"}`
+            : "On the board"}
       </h2>
-      {full.map((p) => (
-        <div
-          className="wr-podium"
-          key={`${p.category}:${p.route ?? p.company ?? ""}`}
-        >
-          <p className="wr-label">
-            {p.category === "top_commuter" && (
-              <CompanyGlyph company={p.company} />
+      <div className={`wr-podgrid${few ? " wr-podgrid--few" : ""}`}>
+        {cards.map((p) => (
+          <div
+            className="wr-podcard"
+            key={`${p.category}:${p.route ?? p.company ?? ""}`}
+          >
+            <p className="wr-podcard__title">
+              <span aria-hidden="true">{PODIUM_EMOJI[p.category]}</span>
+              {p.category === "top_commuter" && (
+                <CompanyGlyph company={p.company} />
+              )}
+              {podiumTitle(p)}
+            </p>
+            <PodiumSteps
+              rows={p.top.map((t) => ({
+                ...t,
+                me: t.user_id === data.rider.user_id,
+              }))}
+              value={(v) => podiumValue(p, v, unit)}
+              links={links}
+              small={!few}
+            />
+          </div>
+        ))}
+        {solo && (
+          <div className="wr-podcard">
+            <p className="wr-podcard__title">
+              <span aria-hidden="true">🐺</span>
+              {ladderTitle(solo.metric, solo.route)}
+            </p>
+            <PodiumSteps
+              rows={solo.rows}
+              value={soloValue}
+              links={links}
+              small={!few}
+            />
+            {soloMe && soloMe.rank > 3 && (
+              <p className="wr-podcard__me">
+                You: #{soloMe.rank} · {soloValue(soloMe.value)}
+              </p>
             )}
-            {podiumTitle(p)}
-          </p>
-          {p.top.map((t) => (
-            <div
-              key={t.user_id}
-              className={`wr-row${t.user_id === data.rider.user_id ? " wr-row--me" : ""}`}
-            >
-              <span className="wr-row__who">
-                <Medal rank={t.rank} />
-                {t.user_id === data.rider.user_id ? (
-                  <b>You</b>
-                ) : (
-                  <Rider person={t} linked={links} />
-                )}
-              </span>
-              <span>{podiumValue(p, t.value, unit)}</span>
-            </div>
-          ))}
-        </div>
-      ))}
-      {rest.length > 0 && (
-        <div className="wr-list">
-          {rest.map((p) => (
-            <div
-              className="wr-row"
+          </div>
+        )}
+      </div>
+      {chips.length > 0 && (
+        <p className="wr-chips">
+          {chips.map((p) => (
+            <span
+              className="wr-chip"
               key={`${p.category}:${p.route ?? p.company ?? ""}`}
             >
-              <span className="wr-row__who">
-                <Medal rank={p.rank} />
-                {podiumTitle(p)}
-              </span>
-              <span>{podiumValue(p, p.value, unit)}</span>
-            </div>
+              {PODIUM_EMOJI[p.category]} #{p.rank} {podiumTitle(p)}
+            </span>
           ))}
-        </div>
+        </p>
       )}
     </>
   );
@@ -903,10 +947,92 @@ export function PodiumsSlide({ data, unit, links }: SlideProps) {
 // ---------------------------------------------------------------------------
 // 9. Community
 // ---------------------------------------------------------------------------
+const WEEKDAYS = [
+  "Mondays",
+  "Tuesdays",
+  "Wednesdays",
+  "Thursdays",
+  "Fridays",
+  "Saturdays",
+  "Sundays",
+];
+
+/** Stable pseudo-random number in [0, 1) from a string. */
+function unitHash(s: string, salt: number): number {
+  let h = 2166136261 ^ salt;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 10_000) / 10_000;
+}
+
+/**
+ * Everyone's profile photo scattered behind the community slide. Decorative
+ * (aria-hidden, faint): the names are not needed to read the slide.
+ */
+export function PhotoWall({ people }: { people: WrappedPerson[] }) {
+  const faces = people.filter((p) => p.avatar_url).slice(0, 70);
+  if (faces.length === 0) return null;
+  const rows = Math.ceil(Math.sqrt(faces.length * 1.8));
+  const cols = Math.ceil(faces.length / rows);
+  return (
+    <div className="wr-wall" aria-hidden="true">
+      {faces.map((p, i) => {
+        // A jittered grid: spread over the whole card, never stacked.
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = ((col + 0.15 + unitHash(p.user_id, 1) * 0.7) / cols) * 100;
+        const y = ((row + 0.15 + unitHash(p.user_id, 2) * 0.7) / rows) * 100;
+        const size = 30 + Math.round(unitHash(p.user_id, 3) * 26);
+        const turn = Math.round((unitHash(p.user_id, 4) - 0.5) * 24);
+        return (
+          <img
+            key={p.user_id}
+            src={p.avatar_url!}
+            alt=""
+            width={size}
+            height={size}
+            referrerPolicy="no-referrer"
+            style={{
+              left: `${x}%`,
+              top: `${y}%`,
+              transform: `translate(-50%, -50%) rotate(${turn}deg)`,
+            }}
+            onError={(e) =>
+              ((e.currentTarget as HTMLImageElement).style.display = "none")
+            }
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 export function CommunitySlide({ data, unit, links }: SlideProps) {
   const c = data.community;
+  const solo =
+    c.solo_rides != null && c.total_rides > 0
+      ? c.solo_rides / c.total_rides
+      : null;
+  const facts: string[] = [];
+  if (c.busiest_day)
+    facts.push(
+      `Busiest morning: ${f.day(c.busiest_day.ride_date)}, ${c.busiest_day.riders} riders out.`,
+    );
+  if (c.busiest_weekday)
+    facts.push(
+      `Favourite day: ${WEEKDAYS[c.busiest_weekday.isodow - 1]} (${f.int(c.busiest_weekday.rides)} SF2Gs).`,
+    );
+  if (c.busiest_month)
+    facts.push(
+      `Biggest month: ${f.monthName(`${data.year}-${String(c.busiest_month.month).padStart(2, "0")}`)}, ${f.int(c.busiest_month.rides)} SF2Gs.`,
+    );
+  if (c.kudos_total)
+    facts.push(`${f.int(c.kudos_total)} kudos handed out on SF2Gs.`);
   return (
     <>
+      {c.people && <PhotoWall people={c.people} />}
       <p className="wr-eyebrow">The community</p>
       <div className="wr-big">{f.int(c.riders)}</div>
       <h2>riders SF2G'd in {data.year}</h2>
@@ -916,8 +1042,18 @@ export function CommunitySlide({ data, unit, links }: SlideProps) {
           value={f.distance(c.total_distance_meters, unit)}
           label="together"
         />
+        {c.total_elevation_meters != null && (
+          <Stat
+            value={f.elevation(c.total_elevation_meters, unit)}
+            label={`climbed (${(c.total_elevation_meters / 8849).toFixed(0)} Everests)`}
+          />
+        )}
+        {c.total_moving_seconds != null && (
+          <Stat value={f.hours(c.total_moving_seconds)} label="in the saddle" />
+        )}
         <Stat value={f.int(c.new_riders)} label="first-timers" />
         <Stat value={f.int(c.group_rides)} label="group rides" />
+        {solo != null && <Stat value={f.pct(solo)} label="ridden solo" />}
       </div>
       {c.biggest_group && (
         <p>
@@ -942,6 +1078,13 @@ export function CommunitySlide({ data, unit, links }: SlideProps) {
           )}
         </p>
       )}
+      {facts.length > 0 && (
+        <ul className="wr-facts">
+          {facts.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      )}
       {c.fitness_trend && c.fitness_trend.median_change > 0 && (
         <p className="wr-flag">
           SF2Gers got fitter: watts per heartbeat up{" "}
@@ -956,8 +1099,20 @@ export function CommunitySlide({ data, unit, links }: SlideProps) {
 // ---------------------------------------------------------------------------
 // 10. Summary
 // ---------------------------------------------------------------------------
+const MEDAL_EMOJI = ["🥇", "🥈", "🥉"];
+
+/** Share of the rider's SF2Gs ridden solo (Strava's view when it has one). */
+export function soloShare(d: WrappedData): number | null {
+  const s = d.solo;
+  if (!s || s.rides === 0) return null;
+  return (s.strava_known > 0 ? s.both_solo : s.sf2g_solo) / s.rides;
+}
+
 export function SummarySlide({ data, unit, links }: SlideProps) {
   const s = data.summary;
+  const crew = (data.crew?.top ?? []).slice(0, 3);
+  const tow = data.puller?.partner ?? null;
+  const solo = soloShare(data);
   return (
     <>
       <p className="wr-eyebrow">SF2G Wrapped {data.year}</p>
@@ -972,23 +1127,46 @@ export function SummarySlide({ data, unit, links }: SlideProps) {
           value={f.distance(s.distance_meters, unit)}
           label="SF2G distance"
         />
+        {solo != null && <Stat value={f.pct(solo)} label={COPY.soloStat} />}
       </div>
+      {(crew.length > 0 || tow) && (
+        <div className="wr-people">
+          {crew.length > 0 && (
+            <div className="wr-people__group">
+              <span className="wr-label">Your crew</span>
+              <div className="wr-people__row">
+                {crew.map((m) => (
+                  <span className="wr-person" key={m.user_id}>
+                    <Avatar person={m} size={40} />
+                    <Rider person={m} linked={links} />
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {tow && (
+            <div className="wr-people__group">
+              <span className="wr-label">Your tow truck</span>
+              <div className="wr-people__row">
+                <span className="wr-person">
+                  <Avatar person={tow} size={40} />
+                  <Rider person={tow} linked={links} />
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <div className="wr-list">
-        {s.best_buddy && (
-          <div className="wr-row">
-            <span className="wr-row__who">Best buddy</span>
-            <span>
-              <Rider person={s.best_buddy} linked={links} />
-            </span>
-          </div>
-        )}
         {s.podiums.map((p) => (
           <div
             className="wr-row"
             key={`${p.category}:${p.route ?? p.company ?? ""}`}
           >
             <span className="wr-row__who">
-              <Medal rank={p.rank} />
+              <span aria-label={`rank ${p.rank}`}>
+                {MEDAL_EMOJI[p.rank - 1] ?? `#${p.rank}`}
+              </span>
               {podiumTitle(p)}
             </span>
           </div>
@@ -1027,6 +1205,60 @@ export function SummarySlide({ data, unit, links }: SlideProps) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// 11. Vote: more or less SF2G next year?
+// ---------------------------------------------------------------------------
+export function VoteSlide({ data, vote }: SlideProps) {
+  const results = vote?.results ?? null;
+  const mine = results?.mine ?? null;
+  // Riders see the split after voting; the audit (no onVote) sees it always.
+  const show = !!results && (mine != null || !vote?.onVote);
+  const total = results ? results.more.count + results.less.count : 0;
+  return (
+    <>
+      <p className="wr-eyebrow">Next year</p>
+      <h2>{COPY.voteQuestion}</h2>
+      <div className="wr-vote">
+        {(["more", "less"] as const).map((c) => {
+          const side = results?.[c];
+          return (
+            <div
+              key={c}
+              className={`wr-vote__side${mine === c ? " wr-vote__side--mine" : ""}`}
+            >
+              <button
+                type="button"
+                className="wr-vote__btn"
+                aria-pressed={mine === c}
+                disabled={!vote?.onVote || vote.busy}
+                onClick={() => vote?.onVote?.(c)}
+              >
+                {c === "more" ? `${COPY.voteMore} 🚀` : `${COPY.voteLess} 🛋️`}
+              </button>
+              {show && side && (
+                <>
+                  <b className="wr-vote__pct">
+                    {total > 0 ? f.pct(side.count / total) : "0%"}
+                  </b>
+                  <span className="wr-vote__n">
+                    {f.int(side.count)} rider{side.count === 1 ? "" : "s"}
+                  </span>
+                  <Faces people={side.riders} size={26} max={18} />
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!show && (
+        <p className="wr-sub">
+          Pick one to see how the rest of SF2G voted for {data.year + 1}.
+        </p>
+      )}
+    </>
+  );
+}
+
 export const SLIDE_COMPONENTS = {
   intro: IntroSlide,
   archetype: ArchetypeSlide,
@@ -1035,9 +1267,9 @@ export const SLIDE_COMPONENTS = {
   epic: EpicSlide,
   crew: CrewSlide,
   tow: TowSlide,
-  solo: SoloSlide,
   memorable: MemorableSlide,
   podiums: PodiumsSlide,
   community: CommunitySlide,
   summary: SummarySlide,
+  vote: VoteSlide,
 } as const;
