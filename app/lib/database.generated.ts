@@ -850,6 +850,9 @@ isOneToOne: false
                            },
 "wrapped_vote_results":
 { Args: { "p_user": string,"p_year": number }; Returns: Json
+                           },
+"wrapped_years_overview":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            }
           }
           Enums: {
