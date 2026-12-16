@@ -168,10 +168,17 @@ export async function runJob(
         before,
         DRAIN_BUDGET.PER_PAGE,
       );
-      return step.nextBefore === null
+      // Optional floor (epoch seconds): Wrapped's refresh re-fetches only
+      // the year's rides (migration 067).
+      const until = Number((job.payload as { until?: number }).until ?? 0);
+      const reachedFloor =
+        until > 0 && step.nextBefore !== null && step.nextBefore <= until;
+      return step.nextBefore === null || reachedFloor
         ? {
             status: "done",
-            detail: `${step.upserted} rides, history complete`,
+            detail: reachedFloor
+              ? `${step.upserted} rides, reached ${new Date(until * 1000).toISOString().slice(0, 10)}`
+              : `${step.upserted} rides, history complete`,
             ridesChanged: step.upserted > 0,
           }
         : {

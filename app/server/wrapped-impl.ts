@@ -14,6 +14,8 @@ import { getSessionData } from "../lib/session";
 import { todayInLA } from "../lib/dates";
 import type { Database } from "../lib/database.generated";
 import type {
+  VoteChoice,
+  VoteResults,
   WrappedAuditRow,
   WrappedData,
   WrappedStatus,
@@ -94,9 +96,61 @@ export async function dismissWrappedImpl(
   return { ok: data === true };
 }
 
+/** The "more or less next year?" split, and the session rider's vote. */
+export async function fetchWrappedVotesImpl(
+  input: { year: number },
+  deps: WrappedDeps = defaultWrappedDeps,
+): Promise<VoteResults | null> {
+  const userId = await deps.sessionUserId();
+  if (!userId) return null;
+  const { data, error } = await deps.db().rpc("wrapped_vote_results", {
+    p_user: userId,
+    p_year: input.year,
+  });
+  if (error) throw new Error(`wrapped_vote_results: ${error.message}`);
+  return (data as unknown as VoteResults | null) ?? null;
+}
+
+export function parseVoteChoice(input: unknown): VoteChoice {
+  const c = (input as { choice?: unknown } | null)?.choice;
+  if (c !== "more" && c !== "less")
+    throw new Error("choice must be more or less");
+  return c;
+}
+
+/** Cast or change the session rider's vote; returns the new split. */
+export async function castWrappedVoteImpl(
+  input: { year: number; choice: VoteChoice },
+  deps: WrappedDeps = defaultWrappedDeps,
+): Promise<VoteResults | null> {
+  const userId = await deps.sessionUserId();
+  if (!userId) return null;
+  const { data, error } = await deps.db().rpc("wrapped_vote", {
+    p_user: userId,
+    p_year: input.year,
+    p_choice: input.choice,
+  });
+  if (error) throw new Error(`wrapped_vote: ${error.message}`);
+  return (data as unknown as VoteResults | null) ?? null;
+}
+
 // ---------------------------------------------------------------------------
 // Admin
 // ---------------------------------------------------------------------------
+
+/** Show (or hide again) one rider's generated deck before the year is published. */
+export async function releaseWrappedImpl(
+  input: { year: number; userId: string; released: boolean },
+  deps: WrappedDeps = defaultWrappedDeps,
+): Promise<{ ok: boolean }> {
+  const { data, error } = await deps.db().rpc("admin_wrapped_release", {
+    p_user: input.userId,
+    p_year: input.year,
+    p_released: input.released,
+  });
+  if (error) throw new Error(`admin_wrapped_release: ${error.message}`);
+  return { ok: data === true };
+}
 
 export interface GenerateRequest {
   year: number;

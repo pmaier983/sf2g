@@ -78,57 +78,10 @@
         "previous": 121
       }
     ],
-    "thin_previous": false
+    "thin_previous": false,
+    "first_full_year": false
   },
-  "crew": {
-    "top": [
-      {
-        "chip": null,
-        "name": "Ada Bayway",
-        "user_id": "00000000-0000-4000-8000-000000000001",
-        "delta_mps": null,
-        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(47%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EAB%3C%2Ftext%3E%3C%2Fsvg%3E",
-        "shared_rides": 1,
-        "last_ride_date": "2026-10-13"
-      },
-      {
-        "chip": null,
-        "name": "Cam Mixed",
-        "user_id": "00000000-0000-4000-8000-000000000003",
-        "delta_mps": null,
-        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(141%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3ECM%3C%2Ftext%3E%3C%2Fsvg%3E",
-        "shared_rides": 1,
-        "last_ride_date": "2026-10-13"
-      },
-      {
-        "chip": null,
-        "name": "Ivy NoScope",
-        "user_id": "00000000-0000-4000-8000-000000000009",
-        "delta_mps": null,
-        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(63%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EIN%3C%2Ftext%3E%3C%2Fsvg%3E",
-        "shared_rides": 1,
-        "last_ride_date": "2026-10-06"
-      },
-      {
-        "chip": null,
-        "name": "Eve Weekend",
-        "user_id": "00000000-0000-4000-8000-000000000005",
-        "delta_mps": null,
-        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(235%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EEW%3C%2Ftext%3E%3C%2Fsvg%3E",
-        "shared_rides": 1,
-        "last_ride_date": "2026-08-18"
-      }
-    ],
-    "shared_rides": 3,
-    "biggest_group": {
-      "route": "skyline",
-      "ride_date": "2026-10-13",
-      "rider_count": 3,
-      "group_ride_id": "cda7cc192567e3d2",
-      "strava_activity_id": 9000000002
-    },
-    "partner_count": 4
-  },
+  "crew": null,
   "epic": {
     "ride": {
       "name": "SF2G hmbw",
@@ -171,6 +124,77 @@
     "weird_routes": [],
     "community_rank": 2,
     "median_distance_meters": 57675.1
+  },
+  "solo": {
+    "rides": 16,
+    "ladder": {
+      "rows": [
+        {
+          "me": true,
+          "name": "Ben Skyline",
+          "rank": 1,
+          "value": 7,
+          "user_id": "00000000-0000-4000-8000-000000000002",
+          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(94%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EBS%3C%2Ftext%3E%3C%2Fsvg%3E"
+        },
+        {
+          "me": false,
+          "name": "Eve Weekend",
+          "rank": 2,
+          "value": 3,
+          "user_id": "00000000-0000-4000-8000-000000000005",
+          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(235%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EEW%3C%2Ftext%3E%3C%2Fsvg%3E"
+        },
+        {
+          "me": false,
+          "name": "Dee Reverse",
+          "rank": 3,
+          "value": 2,
+          "user_id": "00000000-0000-4000-8000-000000000004",
+          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(188%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EDR%3C%2Ftext%3E%3C%2Fsvg%3E"
+        },
+        {
+          "me": false,
+          "name": "Fay Hidden",
+          "rank": 3,
+          "value": 2,
+          "user_id": "00000000-0000-4000-8000-000000000006",
+          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(282%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EFH%3C%2Ftext%3E%3C%2Fsvg%3E"
+        },
+        {
+          "me": false,
+          "name": "Ada Bayway",
+          "rank": 5,
+          "value": 1,
+          "user_id": "00000000-0000-4000-8000-000000000001",
+          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(47%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EAB%3C%2Ftext%3E%3C%2Fsvg%3E"
+        },
+        {
+          "me": false,
+          "name": "Cam Mixed",
+          "rank": 5,
+          "value": 1,
+          "user_id": "00000000-0000-4000-8000-000000000003",
+          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(141%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3ECM%3C%2Ftext%3E%3C%2Fsvg%3E"
+        },
+        {
+          "me": false,
+          "name": "Ivy NoScope",
+          "rank": 5,
+          "value": 1,
+          "user_id": "00000000-0000-4000-8000-000000000009",
+          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(63%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EIN%3C%2Ftext%3E%3C%2Fsvg%3E"
+        }
+      ],
+      "route": null,
+      "metric": "solo_both",
+      "archetype": "solo",
+      "lower_better": false
+    },
+    "both_solo": 5,
+    "sf2g_solo": 13,
+    "strava_solo": 6,
+    "strava_known": 14
   },
   "year": 2026,
   "flags": ["estimated_watts"],
@@ -550,15 +574,7 @@
       "rank": 1,
       "basis": "distance"
     },
-    "best_buddy": {
-      "chip": null,
-      "name": "Ada Bayway",
-      "user_id": "00000000-0000-4000-8000-000000000001",
-      "delta_mps": null,
-      "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(47%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EAB%3C%2Ftext%3E%3C%2Fsvg%3E",
-      "shared_rides": 1,
-      "last_ride_date": "2026-10-13"
-    },
+    "best_buddy": null,
     "distance_meters": 958406.9,
     "fitness_headline": {
       "key": "time_to_office",
@@ -572,16 +588,8 @@
   "archetype": {
     "key": "route_royalty",
     "route": "skyline",
-    "secondary": null,
-    "route_rank": 1,
-    "route_rides": 13,
-    "route_riders": 6,
     "ladders": [
       {
-        "archetype": "route_royalty",
-        "metric": "route_rides",
-        "route": "skyline",
-        "lower_better": false,
         "rows": [
           {
             "me": true,
@@ -631,14 +639,65 @@
             "user_id": "00000000-0000-4000-8000-000000000003",
             "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(141%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3ECM%3C%2Ftext%3E%3C%2Fsvg%3E"
           }
-        ]
+        ],
+        "route": "skyline",
+        "metric": "route_rides",
+        "archetype": "route_royalty",
+        "lower_better": false
       }
-    ]
+    ],
+    "secondary": null,
+    "route_rank": 1,
+    "route_rides": 13,
+    "route_riders": 6
   },
   "community": {
+    "people": [
+      {
+        "name": "Ben Skyline",
+        "user_id": "00000000-0000-4000-8000-000000000002",
+        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(94%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EBS%3C%2Ftext%3E%3C%2Fsvg%3E"
+      },
+      {
+        "name": "Ada Bayway",
+        "user_id": "00000000-0000-4000-8000-000000000001",
+        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(47%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EAB%3C%2Ftext%3E%3C%2Fsvg%3E"
+      },
+      {
+        "name": "Dee Reverse",
+        "user_id": "00000000-0000-4000-8000-000000000004",
+        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(188%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EDR%3C%2Ftext%3E%3C%2Fsvg%3E"
+      },
+      {
+        "name": "Eve Weekend",
+        "user_id": "00000000-0000-4000-8000-000000000005",
+        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(235%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EEW%3C%2Ftext%3E%3C%2Fsvg%3E"
+      },
+      {
+        "name": "Cam Mixed",
+        "user_id": "00000000-0000-4000-8000-000000000003",
+        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(141%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3ECM%3C%2Ftext%3E%3C%2Fsvg%3E"
+      },
+      {
+        "name": "Fay Hidden",
+        "user_id": "00000000-0000-4000-8000-000000000006",
+        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(282%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EFH%3C%2Ftext%3E%3C%2Fsvg%3E"
+      },
+      {
+        "name": "Ivy NoScope",
+        "user_id": "00000000-0000-4000-8000-000000000009",
+        "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(63%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EIN%3C%2Ftext%3E%3C%2Fsvg%3E"
+      }
+    ],
     "riders": 7,
     "new_riders": 0,
+    "solo_rides": 48,
+    "busiest_day": {
+      "riders": 3,
+      "ride_date": "2026-10-13"
+    },
     "group_rides": 5,
+    "kudos_total": 619,
     "total_rides": 59,
     "biggest_group": {
       "route": "skyline",
@@ -646,49 +705,28 @@
       "rider_count": 3,
       "group_ride_id": "cda7cc192567e3d2"
     },
+    "busiest_month": {
+      "month": 9,
+      "rides": 10
+    },
     "fitness_trend": null,
+    "busiest_weekday": {
+      "rides": 25,
+      "isodow": 2
+    },
     "mean_distance_meters": 469664.8,
+    "total_moving_seconds": 471219,
     "total_distance_meters": 3287653.5,
-    "median_distance_meters": 421849.8
+    "median_distance_meters": 421849.8,
+    "total_elevation_meters": 37865.6
   },
   "memorable": {
     "rides": [
       {
-        "name": "SF2G hmbw",
-        "route": "hmbw",
-        "score": 38,
-        "reasons": ["longest", "kudos", "comments"],
-        "ride_date": "2026-08-18",
-        "group_size": 2,
-        "kudos_count": 17,
-        "photo_count": 0,
-        "comment_count": 2,
-        "group_ride_id": "70441783a4d12249",
-        "distance_meters": 75506.1,
-        "strava_activity_id": 9000000009,
-        "elevation_meters": 1146.5,
-        "moving_seconds": 9873
-      },
-      {
-        "name": "SF2G skyline",
-        "route": "skyline",
-        "score": 32,
-        "reasons": ["fastest_on_route", "kudos"],
-        "ride_date": "2026-08-24",
-        "group_size": 1,
-        "kudos_count": 19,
-        "photo_count": 0,
-        "comment_count": 1,
-        "group_ride_id": null,
-        "distance_meters": 58568.6,
-        "strava_activity_id": 9000000167,
-        "elevation_meters": 975,
-        "moving_seconds": 6990
-      },
-      {
         "name": "SF2G skyline",
         "route": "skyline",
         "score": 31,
+        "riders": [],
         "reasons": ["kudos", "comments"],
         "ride_date": "2026-08-25",
         "group_size": 1,
@@ -696,85 +734,54 @@
         "photo_count": 0,
         "comment_count": 3,
         "group_ride_id": null,
+        "moving_seconds": 6429,
         "distance_meters": 53354.7,
-        "strava_activity_id": 9000000151,
         "elevation_meters": 904,
-        "moving_seconds": 6429
+        "strava_activity_id": 9000000151
+      },
+      {
+        "name": "SF2G hmbw",
+        "route": "hmbw",
+        "score": 27,
+        "riders": [],
+        "reasons": ["kudos", "comments"],
+        "ride_date": "2026-03-10",
+        "group_size": 1,
+        "kudos_count": 21,
+        "photo_count": 0,
+        "comment_count": 2,
+        "group_ride_id": null,
+        "moving_seconds": 9104,
+        "distance_meters": 69491.9,
+        "elevation_meters": 1159.7,
+        "strava_activity_id": 9000000164
+      },
+      {
+        "name": "SF2G hmbw",
+        "route": "hmbw",
+        "score": 23,
+        "riders": [
+          {
+            "name": "Eve Weekend",
+            "user_id": "00000000-0000-4000-8000-000000000005",
+            "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(235%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EEW%3C%2Ftext%3E%3C%2Fsvg%3E"
+          }
+        ],
+        "reasons": ["longest", "kudos", "comments"],
+        "ride_date": "2026-08-18",
+        "group_size": 2,
+        "kudos_count": 17,
+        "photo_count": 0,
+        "comment_count": 2,
+        "group_ride_id": "70441783a4d12249",
+        "moving_seconds": 9873,
+        "distance_meters": 75506.1,
+        "elevation_meters": 1146.5,
+        "strava_activity_id": 9000000009
       }
     ],
     "kudos_total": 166,
     "comment_total": 28
-  },
-  "solo": {
-    "rides": 16,
-    "ladder": {
-      "rows": [
-        {
-          "me": true,
-          "name": "Ben Skyline",
-          "rank": 1,
-          "value": 7,
-          "user_id": "00000000-0000-4000-8000-000000000002",
-          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(94%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EBS%3C%2Ftext%3E%3C%2Fsvg%3E"
-        },
-        {
-          "me": false,
-          "name": "Eve Weekend",
-          "rank": 2,
-          "value": 3,
-          "user_id": "00000000-0000-4000-8000-000000000005",
-          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(235%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EEW%3C%2Ftext%3E%3C%2Fsvg%3E"
-        },
-        {
-          "me": false,
-          "name": "Dee Reverse",
-          "rank": 3,
-          "value": 2,
-          "user_id": "00000000-0000-4000-8000-000000000004",
-          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(188%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EDR%3C%2Ftext%3E%3C%2Fsvg%3E"
-        },
-        {
-          "me": false,
-          "name": "Fay Hidden",
-          "rank": 3,
-          "value": 2,
-          "user_id": "00000000-0000-4000-8000-000000000006",
-          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(282%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EFH%3C%2Ftext%3E%3C%2Fsvg%3E"
-        },
-        {
-          "me": false,
-          "name": "Ada Bayway",
-          "rank": 5,
-          "value": 1,
-          "user_id": "00000000-0000-4000-8000-000000000001",
-          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(47%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EAB%3C%2Ftext%3E%3C%2Fsvg%3E"
-        },
-        {
-          "me": false,
-          "name": "Cam Mixed",
-          "rank": 5,
-          "value": 1,
-          "user_id": "00000000-0000-4000-8000-000000000003",
-          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(141%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3ECM%3C%2Ftext%3E%3C%2Fsvg%3E"
-        },
-        {
-          "me": false,
-          "name": "Ivy NoScope",
-          "rank": 5,
-          "value": 1,
-          "user_id": "00000000-0000-4000-8000-000000000009",
-          "avatar_url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22hsl(63%2C60%25%2C45%25)%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2240%22%20font-family%3D%22sans-serif%22%20font-size%3D%2224%22%20fill%3D%22white%22%20text-anchor%3D%22middle%22%3EIN%3C%2Ftext%3E%3C%2Fsvg%3E"
-        }
-      ],
-      "route": null,
-      "metric": "solo_both",
-      "archetype": "solo",
-      "lower_better": false
-    },
-    "both_solo": 5,
-    "sf2g_solo": 13,
-    "strava_solo": 6,
-    "strava_known": 14
   },
   "backgrounds": {
     "yoy": 9000000096,

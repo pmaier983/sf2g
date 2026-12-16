@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUnit } from "../../lib/useUnit";
 import { slidesFor, type SlideKey, type WrappedData } from "../../lib/wrapped";
 import { COPY, SLIDE_EYEBROWS } from "../../lib/wrapped-copy";
-import { SLIDE_COMPONENTS } from "./slides";
+import { SLIDE_COMPONENTS, type VoteProps } from "./slides";
 
 export const SWIPE_THRESHOLD_PX = 40;
 
@@ -24,6 +24,8 @@ export interface WrappedDeckProps {
   onComplete?: () => void;
   onShare?: (key: SlideKey, card: HTMLElement) => void;
   sharing?: boolean;
+  /** The last slide's vote (results, and onVote when the rider can vote) */
+  vote?: VoteProps;
 }
 
 const ROUTE_COLORS: Record<string, [string, string]> = {
@@ -57,6 +59,7 @@ export function WrappedDeck({
   onComplete,
   onShare,
   sharing = false,
+  vote,
 }: WrappedDeckProps) {
   const unit = useUnit();
   const slides = useMemo(() => slidesFor(data), [data]);
@@ -118,8 +121,9 @@ export function WrappedDeck({
   const dense =
     key === "yoy" ||
     key === "podiums" ||
-    key === "solo" ||
     key === "tow" ||
+    key === "community" ||
+    key === "summary" ||
     (key === "archetype" && (data.archetype.ladders?.length ?? 0) > 1);
 
   return (
@@ -163,7 +167,13 @@ export function WrappedDeck({
           aria-label={`${SLIDE_EYEBROWS[key]} (${index + 1} of ${slides.length})`}
           aria-live="polite"
         >
-          <Slide data={data} unit={unit} links={links} notes={notes} />
+          <Slide
+            data={data}
+            unit={unit}
+            links={links}
+            notes={notes}
+            vote={vote}
+          />
         </section>
         <footer className="wr-mark">
           <b>SF2G WRAPPED</b>

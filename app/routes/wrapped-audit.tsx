@@ -10,6 +10,7 @@ import {
   myWrappedPhotosQueryOptions,
   wrappedAuditQueryOptions,
   wrappedForRiderQueryOptions,
+  wrappedVotesQueryOptions,
   wrappedYearsQueryOptions,
 } from "../queries/wrapped";
 import { currentUserQueryOptions } from "../queries/user";
@@ -84,6 +85,36 @@ function WrappedAuditPage() {
     qc.invalidateQueries({ queryKey: ["wrappedForRider", year] });
   };
 
+  const release = async (row: WrappedAuditRow, released: boolean) => {
+    if (
+      released &&
+      !window.confirm(
+        `Publish ${row.name}'s ${year} Wrapped to them now? It opens for them on their next visit.`,
+      )
+    )
+      return;
+    setBusy(`release:${row.user_id}`);
+    setMessage(null);
+    try {
+      const { releaseWrapped } = await import("../server/wrapped");
+      const { ok } = await releaseWrapped({
+        data: { year, userId: row.user_id, released },
+      });
+      setMessage(
+        ok
+          ? released
+            ? `Published to ${row.name}.`
+            : `Hidden from ${row.name} again.`
+          : `${row.name} has no generated Wrapped.`,
+      );
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+      refresh();
+    }
+  };
+
   const generate = async (regenerate: boolean) => {
     if (
       regenerate &&
@@ -141,7 +172,7 @@ function WrappedAuditPage() {
   const refreshStrava = async () => {
     if (
       !window.confirm(
-        `Re-fetch every rider's ride history from Strava and the missing ${year} segment efforts? It fills Strava's solo count, kudos and photo counts, and Mussel Rock times. The sync queue works through it over hours to a few days, within Strava's rate limits. Regenerate everyone afterwards.`,
+        `Re-fetch every rider's ${year} rides from Strava, and the missing ${year} segment efforts? It fills photo counts (ride photos on the slides), Strava's solo count, kudos and power-meter flags, and Mussel Rock times. The sync queue works through it within Strava's rate limits. Regenerate everyone afterwards.`,
       )
     )
       return;
@@ -317,9 +348,24 @@ function WrappedAuditPage() {
                 <td style={{ fontSize: 12 }}>{r.flags.join(", ")}</td>
                 <td style={{ fontSize: 12 }}>
                   {r.error ? `error: ${r.error}` : r.stale ? "stale" : "ok"}
+                  {r.released ? " · published to rider" : ""}
                   {r.dismissed ? " · seen" : ""}
                 </td>
-                <td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  {!yearRow?.published_at && (
+                    <button
+                      className="btn btn--ghost btn--sm"
+                      disabled={!r.rides || !!busy}
+                      onClick={() => release(r, !r.released)}
+                      title={
+                        r.released
+                          ? "Hide this rider's Wrapped again"
+                          : "Publish this rider's Wrapped to them alone"
+                      }
+                    >
+                      {r.released ? "Unpublish" : "Publish to rider"}
+                    </button>
+                  )}
                   <button
                     className="btn btn--ghost btn--sm"
                     disabled={!!r.error && !r.rides}
@@ -376,6 +422,7 @@ function AuditViewer({
     wrappedForRiderQueryOptions(year, row.user_id),
   );
   const { data: me } = useQuery(currentUserQueryOptions());
+  const { data: votes } = useQuery(wrappedVotesQueryOptions(year));
   const own = !!me && me.id === row.user_id;
   const { data: photoList } = useQuery({
     ...myWrappedPhotosQueryOptions(year, true),
@@ -414,7 +461,12 @@ function AuditViewer({
         </button>
       </div>
       {data ? (
-        <WrappedDeck data={data} links={false} photos={photos} />
+        <WrappedDeck
+          data={data}
+          links={false}
+          photos={photos}
+          vote={{ results: votes }}
+        />
       ) : (
         <div className="wr-loading">
           {isLoading ? "Loading…" : "No snapshot."}

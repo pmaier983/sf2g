@@ -26,8 +26,13 @@ import {
   myWrappedPhotosQueryOptions,
   myWrappedQueryOptions,
   myWrappedStatusQueryOptions,
+  wrappedVotesQueryOptions,
 } from "../../queries/wrapped";
-import { shouldAutoOpen, type SlideKey } from "../../lib/wrapped";
+import {
+  shouldAutoOpen,
+  type SlideKey,
+  type VoteChoice,
+} from "../../lib/wrapped";
 import { COPY } from "../../lib/wrapped-copy";
 import { trackEvent } from "../../lib/analytics";
 import { WrappedDeck } from "./WrappedDeck";
@@ -137,6 +142,20 @@ export function WrappedModal() {
     () => new Map((photoList ?? []).map((p) => [p.strava_activity_id, p.urls])),
     [photoList],
   );
+  const { data: votes } = useQuery({
+    ...wrappedVotesQueryOptions(year),
+    enabled: !!open && !!data,
+  });
+  const castVote = useMutation({
+    mutationFn: async (choice: VoteChoice) => {
+      const { castWrappedVote } = await import("../../server/wrapped");
+      return castWrappedVote({ data: { year, choice } });
+    },
+    onSuccess: (results) => {
+      qc.setQueryData(wrappedVotesQueryOptions(year).queryKey, results);
+      track("wrapped_voted", { year, choice: results?.mine });
+    },
+  });
 
   useEffect(() => setMounted(true), []);
 
@@ -257,6 +276,11 @@ export function WrappedModal() {
           onComplete={() => track("wrapped_completed", { year: open.year })}
           onShare={share}
           sharing={sharing}
+          vote={{
+            results: votes,
+            onVote: (c) => castVote.mutate(c),
+            busy: castVote.isPending,
+          }}
         />
       ) : (
         <div className="wr-loading">
