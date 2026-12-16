@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUnit } from "../../lib/useUnit";
 import { slidesFor, type SlideKey, type WrappedData } from "../../lib/wrapped";
 import { COPY, SLIDE_EYEBROWS } from "../../lib/wrapped-copy";
-import { SLIDE_COMPONENTS, type VoteProps } from "./slides";
+import { SLIDE_COMPONENTS, type LookbackProps, type VoteProps } from "./slides";
 
 export const SWIPE_THRESHOLD_PX = 40;
 
@@ -26,6 +26,8 @@ export interface WrappedDeckProps {
   sharing?: boolean;
   /** The last slide's vote (results, and onVote when the rider can vote) */
   vote?: VoteProps;
+  /** The rider's other years: adds a final look-back slide when non-empty */
+  lookback?: LookbackProps;
 }
 
 const ROUTE_COLORS: Record<string, [string, string]> = {
@@ -60,9 +62,15 @@ export function WrappedDeck({
   onShare,
   sharing = false,
   vote,
+  lookback,
 }: WrappedDeckProps) {
   const unit = useUnit();
-  const slides = useMemo(() => slidesFor(data), [data]);
+  const hasLookback =
+    (lookback?.years ?? []).filter((y) => y.year !== data.year).length > 0;
+  const slides = useMemo(
+    () => slidesFor(data, { lookback: hasLookback }),
+    [data, hasLookback],
+  );
   const [index, setIndex] = useState(0);
   const cardRef = useRef<HTMLDivElement>(null);
   const pointer = useRef<{ x: number; y: number; type: string } | null>(null);
@@ -124,6 +132,7 @@ export function WrappedDeck({
     key === "tow" ||
     key === "community" ||
     key === "summary" ||
+    key === "lookback" ||
     (key === "archetype" && (data.archetype.ladders?.length ?? 0) > 1);
 
   return (
@@ -173,6 +182,7 @@ export function WrappedDeck({
             links={links}
             notes={notes}
             vote={vote}
+            lookback={lookback}
           />
         </section>
         <footer className="wr-mark">

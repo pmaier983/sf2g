@@ -986,3 +986,41 @@
     transition: none;
   }
 }
+
+/* Look back: the rider's other years, one button each. */
+.wr-lookback {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  max-height: 58%;
+  overflow-y: auto;
+}
+.wr-lookback__year {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: 500 12px var(--font-sans, system-ui, sans-serif);
+  text-align: left;
+  cursor: pointer;
+}
+.wr-lookback__year b {
+  font: 700 22px/1 var(--font-display, var(--font-sans, system-ui, sans-serif));
+}
+.wr-lookback__year:hover,
+.wr-lookback__year:focus-visible {
+  background: rgba(255, 255, 255, 0.24);
+  outline: none;
+}
+.wr-lookback__title {
+  opacity: 0.85;
+}

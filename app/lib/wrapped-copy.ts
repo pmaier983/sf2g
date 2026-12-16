@@ -110,6 +110,7 @@ export const SLIDE_EYEBROWS: Record<SlideKey, string> = {
   community: "The community",
   summary: "SF2G Wrapped",
   vote: "Next year",
+  lookback: "Look back",
 };
 
 /** Archetype leaderboard titles; `{Route}` is the rider's main route. */
