@@ -813,6 +813,9 @@ isOneToOne: false
 "wrapped_audit":
 { Args: { "p_year": number }; Returns: Json
                            },
+"wrapped_backfill_tick":
+{ Args: { "p_limit"?: number,"p_today"?: string }; Returns: number
+                           },
 "wrapped_build":
 { Args: { "p_user": string }; Returns: Json
                            },
@@ -836,11 +839,11 @@ isOneToOne: false
                            },
 "wrapped_status":
 { Args: { "p_user": string }; Returns: {
-              "dismissed": boolean,"published_at": string,"year": number
+              "archetype": string,"dismissed": boolean,"published_at": string,"rides": number,"route": string,"year": number
             }[]
                            },
 "wrapped_tick":
-{ Args: { "p_create"?: boolean,"p_limit"?: number,"p_year": number }; Returns: number
+{ Args: { "p_create"?: boolean,"p_limit"?: number,"p_today"?: string,"p_year": number }; Returns: number
                            },
 "wrapped_vote":
 { Args: { "p_choice": string,"p_user": string,"p_year": number }; Returns: Json

@@ -10,6 +10,7 @@ import { currentUserQueryOptions } from "../../queries/user";
 import { WrappedYearButtons } from "../../components/wrapped/WrappedYearButtons";
 import { ProfileRidesTable } from "../../components/ProfileRidesTable";
 import { ProfileSegmentStrip } from "../../components/ProfileSegmentStrip";
+import { useIsAdmin } from "../../lib/useIsAdmin";
 import "../../styles/segments.css";
 const RideFrequencyChart = lazy(() =>
   import("../../components/RideFrequencyChart").then((m) => ({
@@ -72,6 +73,7 @@ function ProfilePage() {
   const { userId } = Route.useParams();
   const { data: currentUser } = useQuery(currentUserQueryOptions());
   const { profile, error: profileError } = Route.useLoaderData();
+  const isAdmin = useIsAdmin();
   const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
 
@@ -406,8 +408,8 @@ function ProfilePage() {
           )}
         </div>
 
-        {/* Segment leaderboards (phase 09f): renders nothing if the rider has no times */}
-        <ProfileSegmentStrip userId={userId} />
+        {/* Segment leaderboards (phase 09f): not launched yet, admins only */}
+        {isAdmin && <ProfileSegmentStrip userId={userId} />}
 
         {/* Fun Stats & Insights */}
         <div

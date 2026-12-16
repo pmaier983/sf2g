@@ -603,8 +603,12 @@
 
 .wrapped-year-buttons {
   display: flex;
+  align-items: center;
   gap: var(--space-2, 8px);
   flex-wrap: wrap;
+}
+.wrapped-year-link {
+  font: 600 14px var(--font-sans, system-ui, sans-serif);
 }
 .wrapped-year-button {
   font: 600 14px var(--font-sans, system-ui, sans-serif);
@@ -904,4 +908,81 @@
 .wrapped-menu-button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
+}
+
+/* /wrapped: every year's Wrapped as cards (WrappedYears). */
+.wrapped-years {
+  max-width: 960px;
+  padding: var(--space-6, 24px) var(--space-4, 16px);
+}
+.wrapped-years__header h1 {
+  font-family: var(--font-display, var(--font-sans, system-ui, sans-serif));
+  margin: 0 0 var(--space-2, 8px);
+}
+.wrapped-years__header p {
+  margin: 0 0 var(--space-6, 24px);
+  color: var(--color-text-secondary, inherit);
+}
+.wrapped-years__empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4, 16px);
+}
+.wrapped-years__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--space-3, 12px);
+  min-height: 120px;
+}
+.wrapped-years__card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: 150px;
+  padding: 16px;
+  border: 0;
+  border-radius: 16px;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  background: linear-gradient(150deg, #ff8a3d, #ff5c7a 55%, #7a5cff);
+  transition: transform 0.15s ease;
+}
+.wrapped-years__grid li:nth-child(3n + 2) .wrapped-years__card {
+  background: linear-gradient(150deg, #3d8bff, #7a5cff 60%, #ff5c7a);
+}
+.wrapped-years__grid li:nth-child(3n + 3) .wrapped-years__card {
+  background: linear-gradient(150deg, #19b38a, #3d8bff 60%, #7a5cff);
+}
+.wrapped-years__card:hover {
+  transform: translateY(-2px);
+}
+.wrapped-years__card:focus-visible {
+  outline: 3px solid var(--color-text, #fff);
+  outline-offset: 2px;
+}
+.wrapped-years__year {
+  font: 700 36px/1 var(--font-display, var(--font-sans, system-ui, sans-serif));
+}
+.wrapped-years__rides {
+  font: 600 15px var(--font-sans, system-ui, sans-serif);
+}
+.wrapped-years__title {
+  font: 500 14px var(--font-sans, system-ui, sans-serif);
+  opacity: 0.9;
+}
+.wrapped-years__open {
+  margin-top: auto;
+  font: 600 13px var(--font-sans, system-ui, sans-serif);
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-years__card {
+    transition: none;
+  }
 }
