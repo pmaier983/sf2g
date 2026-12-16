@@ -136,16 +136,17 @@ const themeScript = `
 function RootComponent() {
   // Defer dev-tools rendering to after hydration to avoid server/client mismatch.
   // The server has no `window`, so the check must happen in useEffect.
+  // Off localhost the panel shows only for riders in ADMIN_USER_IDS.
   const [showDevTools, setShowDevTools] = useState(false);
-  const { posthogKey } = Route.useLoaderData();
+  const { posthogKey, isAdmin } = Route.useLoaderData();
 
   useEffect(() => {
-    if (window.location.hostname === "localhost") {
+    if (window.location.hostname === "localhost" || isAdmin) {
       setShowDevTools(true);
     }
     initAnalytics(posthogKey);
     setupGlobalErrorHandlers();
-  }, [posthogKey]);
+  }, [posthogKey, isAdmin]);
 
   return (
     <html lang="en" suppressHydrationWarning>
