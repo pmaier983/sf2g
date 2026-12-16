@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect } from "react";
 import { ThemeToggle } from "./ThemeToggle";
 import { UnitToggle } from "./UnitToggle";
 import { StravaLoginButton } from "./StravaLoginButton";
+import { WrappedMenuButton } from "./wrapped/WrappedMenuButton";
 import { currentUserQueryOptions } from "../queries/user";
 import { logout } from "../server/auth";
 
@@ -159,6 +160,9 @@ export function NavBar() {
         {/* Mobile dropdown menu */}
         {isMobileMenuOpen && (
           <div className="navbar__mobile-menu">
+            {user && (
+              <WrappedMenuButton onOpen={() => setIsMobileMenuOpen(false)} />
+            )}
             <div className="navbar__mobile-links">
               {navLinks.map((link) => (
                 <Link
