@@ -426,6 +426,49 @@ describe("WrappedDeck", () => {
     expect(deckText()).toContain("Pick one to see how the rest of SF2G voted");
   });
 
+  it("ends with a look back at the rider's other years, when there are any", async () => {
+    expect(slidesFor(full).at(-1)).toBe("vote");
+    expect(slidesFor(full, { lookback: true }).at(-1)).toBe("lookback");
+    const onOpen = vi.fn();
+    const years = [
+      {
+        year: 2025,
+        published_at: "2026-12-16T18:15:00Z",
+        dismissed: false,
+        rides: 41,
+        archetype: "route_hero" as const,
+        route: "bayway",
+      },
+      {
+        year: 2019,
+        published_at: "2026-12-16T18:40:00Z",
+        dismissed: false,
+        rides: 1,
+        archetype: "lone_wolf" as const,
+        route: "skyline",
+      },
+    ];
+    await mount(<WrappedDeck data={full} lookback={{ years, onOpen }} />);
+    const n = slidesFor(full, { lookback: true }).length;
+    for (let i = 0; i < n - 1; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(deckText()).toContain(SLIDE_EYEBROWS.lookback);
+    const buttons = screen.getAllByRole("button", { name: /Open your \d{4}/ });
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      expect.stringMatching(/2025.*41 SF2Gs.*Bayway Hero/),
+      expect.stringMatching(/2019.*1 SF2G.*The Lone Wolf/),
+    ]);
+    fireEvent.click(buttons[1]);
+    expect(onOpen).toHaveBeenCalledWith(2019);
+  });
+
+  it("leaves the look back out without other years", async () => {
+    await mount(
+      <WrappedDeck data={full} lookback={{ years: [], onOpen: vi.fn() }} />,
+    );
+    expect(screen.getByText(`1 / ${slidesFor(full).length}`)).toBeTruthy();
+  });
+
   it("shows the vote split with photos once the rider has voted", async () => {
     const people = full.community.people!;
     const results = {
@@ -667,6 +710,48 @@ describe("WrappedModal", () => {
     await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(dismissWrapped).toHaveBeenCalledWith({ data: { year: 2026 } });
     expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("switches to another year from the look-back slide", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-20T18:00:00Z"),
+    });
+    const older = { ...structuredClone(full), year: 2025 };
+    const qc = createTestQueryClient();
+    qc.setQueryData(["currentUser"], { id: full.rider.user_id });
+    qc.setQueryData(
+      ["wrappedStatus"],
+      [
+        { year: 2026, published_at: "2026-12-16T18:15:00Z", dismissed: false },
+        {
+          year: 2025,
+          published_at: "2026-12-16T18:15:00Z",
+          dismissed: false,
+          rides: 41,
+        },
+      ],
+    );
+    qc.setQueryData(["wrapped", 2026], full);
+    qc.setQueryData(["wrapped", 2025], older);
+    qc.setQueryData(["wrappedPhotos", 2026], []);
+    qc.setQueryData(["wrappedPhotos", 2025], []);
+    renderWithProviders(<WrappedModal />, { queryClient: qc });
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    const n = slidesFor(full, { lookback: true }).length;
+    for (let i = 0; i < n - 1; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: /Open your 2025/ }));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    // Leaving 2026 counts as seeing it; 2025 opens at its first slide.
+    expect(dismissWrapped).toHaveBeenCalledWith({ data: { year: 2026 } });
+    expect(screen.getByText(new RegExp(`^1 / `))).toBeTruthy();
+    expect(document.querySelector(".wr-slide")!.textContent).toContain("2025");
+    // From 2025, the look back offers 2026.
+    const m = slidesFor(older, { lookback: true }).length;
+    for (let i = 0; i < m - 1; i++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("button", { name: /Open your 2026/ })).toBeTruthy();
   });
 
   it("stays closed once dismissed, but the profile button reopens it", async () => {

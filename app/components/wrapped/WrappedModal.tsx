@@ -211,6 +211,26 @@ export function WrappedModal() {
     setOpen(null);
   }, [open, status, dismiss]);
 
+  // Look back: the rider's other years, newest first. Opening one counts as
+  // having seen the current year (records its dismissal, like closing).
+  const otherYears = useMemo(
+    () =>
+      preview || !open
+        ? []
+        : (status ?? []).filter((s) => s.year !== open.year),
+    [status, open, preview],
+  );
+  const switchTo = useCallback(
+    (y: number) => {
+      if (!open) return;
+      const already = status?.find((s) => s.year === open.year)?.dismissed;
+      if (!already) dismiss.mutate(open.year);
+      track("wrapped_lookback", { from: open.year, to: y });
+      setOpen({ year: y, source: "button" });
+    },
+    [open, status, dismiss, track],
+  );
+
   const [sharing, setSharing] = useState(false);
   const share = useCallback(
     async (key: SlideKey, card: HTMLElement) => {
@@ -285,6 +305,7 @@ export function WrappedModal() {
             onVote: (c) => castVote.mutate(c),
             busy: castVote.isPending,
           }}
+          lookback={{ years: otherYears, onOpen: switchTo }}
         />
       ) : (
         <div className="wr-loading">

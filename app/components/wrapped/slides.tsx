@@ -16,6 +16,7 @@ import type {
   VoteResults,
   WrappedData,
   WrappedPerson,
+  WrappedStatus,
   YoyRow,
 } from "../../lib/wrapped";
 import {
@@ -55,6 +56,13 @@ export interface SlideProps {
   notes?: Map<number, string>;
   /** The last slide's vote: results, and a handler when the rider can vote. */
   vote?: VoteProps;
+  /** The rider's other years, for the look-back slide (rider mode only). */
+  lookback?: LookbackProps;
+}
+
+export interface LookbackProps {
+  years: WrappedStatus[];
+  onOpen: (year: number) => void;
 }
 
 export interface VoteProps {
@@ -1263,6 +1271,54 @@ export function VoteSlide({ data, vote }: SlideProps) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// 12. Look back: the rider's other years, one tap each
+// ---------------------------------------------------------------------------
+export function LookbackSlide({ data, lookback, links }: SlideProps) {
+  const years = [...(lookback?.years ?? [])]
+    .filter((y) => y.year !== data.year)
+    .sort((a, b) => b.year - a.year);
+  return (
+    <>
+      <p className="wr-eyebrow">{SLIDE_EYEBROWS.lookback}</p>
+      <h2>
+        {years.length === 1
+          ? "One more year of SF2G"
+          : `${years.length} more years of SF2G`}
+      </h2>
+      <ul className="wr-lookback">
+        {years.map((y) => (
+          <li key={y.year}>
+            <button
+              type="button"
+              className="wr-lookback__year"
+              aria-label={`Open your ${y.year} Wrapped`}
+              onClick={() => lookback?.onOpen(y.year)}
+            >
+              <b>{y.year}</b>
+              {y.rides != null && (
+                <span>
+                  {f.int(y.rides)} {y.rides === 1 ? "SF2G" : "SF2Gs"}
+                </span>
+              )}
+              {y.archetype && (
+                <span className="wr-lookback__title">
+                  {archetypeTitle(y.archetype, y.route ?? null)}
+                </span>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {links && (
+        <p className="wr-sub">
+          Every year is also on <Link to="/wrapped">sf2ging.com/wrapped</Link>.
+        </p>
+      )}
+    </>
+  );
+}
+
 export const SLIDE_COMPONENTS = {
   intro: IntroSlide,
   archetype: ArchetypeSlide,
@@ -1276,4 +1332,5 @@ export const SLIDE_COMPONENTS = {
   community: CommunitySlide,
   summary: SummarySlide,
   vote: VoteSlide,
+  lookback: LookbackSlide,
 } as const;

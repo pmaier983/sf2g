@@ -486,7 +486,8 @@ export type SlideKey =
   | "podiums"
   | "community"
   | "summary"
-  | "vote";
+  | "vote"
+  | "lookback";
 
 export interface WrappedData {
   version: 1;
@@ -516,8 +517,14 @@ export interface WrappedData {
   flags: WrappedFlag[];
 }
 
-/** Slides in deck order; a slide is shown when its data is present (§5.0). */
-export function slidesFor(d: WrappedData): SlideKey[] {
+/**
+ * Slides in deck order; a slide is shown when its data is present (§5.0).
+ * `lookback`: the rider has other years to open (not stored in the snapshot).
+ */
+export function slidesFor(
+  d: WrappedData,
+  opts: { lookback?: boolean } = {},
+): SlideKey[] {
   const short = d.summary.short;
   const out: SlideKey[] = ["intro", "archetype"];
   if (!short && d.fitness) out.push("fitness");
@@ -528,6 +535,7 @@ export function slidesFor(d: WrappedData): SlideKey[] {
   if (!short && d.memorable) out.push("memorable");
   if (!short && (d.podiums.length > 0 || d.solo?.ladder)) out.push("podiums");
   out.push("community", "summary", "vote");
+  if (opts.lookback) out.push("lookback");
   return out;
 }
 
