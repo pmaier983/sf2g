@@ -258,6 +258,28 @@ describe("who rode together", () => {
     await drainRidePairs(db as never);
     expect(await pairsOn(DAY)).toEqual([]);
   });
+
+  it("scores a track with a GPS jump within one quick step, and still pairs it", async () => {
+    // Production, 2026-12-17 → 20: a 2014 summary polyline jumps 1,090 km to
+    // eastern Washington and back. Densifying both legs took ~70 s, so every
+    // refresh_views step that included its date hit the 8 s statement timeout.
+    const path = track(toPaloAlto, 200);
+    const WASHINGTON: LatLng = [47.29449, -119.37696];
+    const glitched = [...path.slice(0, 20), WASHINGTON, ...path.slice(20)];
+    const a = await addRide(1, DAY, "06:00", glitched);
+    const b = await addRide(2, DAY, "06:03", track(toPaloAlto, 260, 90));
+
+    const started = Date.now();
+    const outcome = await runJob(
+      { id: 0, kind: "refresh_views" } as never,
+      db as never,
+    );
+    expect(Date.now() - started).toBeLessThan(6_000);
+    expect(outcome.status).toBe("done");
+    expect(
+      (await pairsOn(DAY)).map((p) => pairKey(p.ride1_id, p.ride2_id)),
+    ).toEqual([pairKey(a, b)]);
+  });
 });
 
 describe("two rides on one date (morning commute, evening return)", () => {
