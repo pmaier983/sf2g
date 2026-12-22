@@ -76,8 +76,9 @@ database with fixtures when its migrations differ from your checkout, then runs
 
 To look at real data, `pnpm db:pull-prod` replaces the **local** database with a snapshot
 of production's data (read-only on production; needs `supabase link` once). It loads the
-dump at production's migration, swaps riders' Strava tokens for placeholders, applies
-your checkout's newer migrations, and reruns the segment reclassify/curate steps.
+dump into exactly the migrations production has, swaps riders' Strava tokens for
+placeholders, applies your checkout's other migrations (even ones numbered below
+production's newest), and reruns the segment reclassify/curate steps.
 `pnpm db:reset` goes back to fixtures.
 
 ### Scripts
