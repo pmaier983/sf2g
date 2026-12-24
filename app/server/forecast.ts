@@ -217,7 +217,7 @@ function clamp(value: number, min: number, max: number): number {
 // ---------------------------------------------------------------------------
 
 export const fetchRouteForecast = createServerFn({ method: "GET" })
-  .inputValidator(
+  .validator(
     (input: {
       route: string; // 'bayway' | 'skyline' | 'hmbw' | 'royale'
       date: string; // 'YYYY-MM-DD'

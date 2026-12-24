@@ -101,7 +101,7 @@ export async function fetchUserRidesImpl(
 }
 
 export const fetchUserRides = createServerFn({ method: "GET" })
-  .inputValidator(fetchUserRidesInput)
+  .validator(fetchUserRidesInput)
   .handler(({ data }) => fetchUserRidesImpl(data));
 
 // ---------------------------------------------------------------------------
@@ -167,7 +167,7 @@ export async function fetchProfileRidesImpl(data: {
 }
 
 export const fetchProfileRides = createServerFn({ method: "GET" })
-  .inputValidator((input: { userId: string }) => input)
+  .validator((input: { userId: string }) => input)
   .handler(
     withPerf("fetchProfileRides", ({ data }) => fetchProfileRidesImpl(data)),
   );
@@ -254,7 +254,7 @@ export async function fetchRidesLeaderboardImpl(
 }
 
 export const fetchRidesLeaderboard = createServerFn({ method: "GET" })
-  .inputValidator(fetchRidesLeaderboardInput)
+  .validator(fetchRidesLeaderboardInput)
   .handler(({ data }) => fetchRidesLeaderboardImpl(data));
 
 // ---------------------------------------------------------------------------

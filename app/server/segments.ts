@@ -44,7 +44,7 @@ export async function fetchSegmentMatrixImpl(
 }
 
 export const fetchSegmentMatrix = createServerFn({ method: "GET" })
-  .inputValidator((input: Partial<MatrixInput>) =>
+  .validator((input: Partial<MatrixInput>) =>
     toMatrixParams(parseCumulativeSearch(input)),
   )
   .handler(
@@ -75,7 +75,7 @@ export async function setSegmentBoardHiddenImpl(
 }
 
 export const setSegmentBoardHidden = createServerFn({ method: "POST" })
-  .inputValidator((input: { hidden: boolean }) => ({
+  .validator((input: { hidden: boolean }) => ({
     hidden: input?.hidden === true,
   }))
   .handler(

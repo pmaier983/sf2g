@@ -61,7 +61,7 @@ export const fetchCorridorReferenceCandidatesImpl = withPerf(
 export const fetchCorridorReferenceCandidates = createServerFn({
   method: "GET",
 })
-  .inputValidator((d: { category?: string; limit?: number }) => ({
+  .validator((d: { category?: string; limit?: number }) => ({
     category: category(d?.category),
     limit: typeof d?.limit === "number" ? d.limit : 200,
   }))
@@ -103,7 +103,7 @@ export const fetchCorridorStreamsImpl = withPerf(
 );
 
 export const fetchCorridorStreams = createServerFn({ method: "POST" })
-  .inputValidator((d: { rideId: string }) => ({ rideId: String(d?.rideId) }))
+  .validator((d: { rideId: string }) => ({ rideId: String(d?.rideId) }))
   .handler(async ({ data }) => {
     await assertAdmin();
     return fetchCorridorStreamsImpl(data);

@@ -36,32 +36,32 @@ export const fetchMyWrappedStatus = createServerFn({ method: "GET" }).handler(
 );
 
 export const fetchMyWrapped = createServerFn({ method: "GET" })
-  .inputValidator(riderInput)
+  .validator(riderInput)
   .handler(async ({ data }) => {
     if (data.preview) await assertAdmin();
     return (await impl()).fetchMyWrappedImpl(data);
   });
 
 export const dismissWrapped = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
+  .validator((input: unknown) => ({ year: yearOf(input) }))
   .handler(async ({ data }) => (await impl()).dismissWrappedImpl(data));
 
 export const fetchMyWrappedPhotos = createServerFn({ method: "GET" })
-  .inputValidator(riderInput)
+  .validator(riderInput)
   .handler(async ({ data }) => {
     if (data.preview) await assertAdmin();
     return (await impl()).fetchMyWrappedPhotosImpl(data);
   });
 
 export const fetchMyWrappedRideNotes = createServerFn({ method: "GET" })
-  .inputValidator(riderInput)
+  .validator(riderInput)
   .handler(async ({ data }) => {
     if (data.preview) await assertAdmin();
     return (await impl()).fetchMyWrappedRideNotesImpl(data);
   });
 
 export const fetchWrappedPhotoBytes = createServerFn({ method: "GET" })
-  .inputValidator((input: unknown) => {
+  .validator((input: unknown) => {
     const id = Number(
       (input as { strava_activity_id?: unknown }).strava_activity_id,
     );
@@ -75,7 +75,7 @@ export const fetchWrappedPhotoBytes = createServerFn({ method: "GET" })
   });
 
 export const fetchWrappedAvatarBytes = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => {
+  .validator((input: unknown) => {
     const raw = (input as { urls?: unknown }).urls;
     const urls = (Array.isArray(raw) ? raw : [])
       .filter((u): u is string => typeof u === "string" && u.length < 1000)
@@ -88,11 +88,11 @@ export const fetchWrappedAvatarBytes = createServerFn({ method: "POST" })
   });
 
 export const fetchWrappedVotes = createServerFn({ method: "GET" })
-  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
+  .validator((input: unknown) => ({ year: yearOf(input) }))
   .handler(async ({ data }) => (await impl()).fetchWrappedVotesImpl(data));
 
 export const castWrappedVote = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => ({
+  .validator((input: unknown) => ({
     year: yearOf(input),
     choice: (input as { choice?: unknown }).choice,
   }))
@@ -107,7 +107,7 @@ export const castWrappedVote = createServerFn({ method: "POST" })
 // --- Admin -------------------------------------------------------------------
 
 export const releaseWrapped = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => {
+  .validator((input: unknown) => {
     const o = (input ?? {}) as { userId?: unknown; released?: unknown };
     if (typeof o.userId !== "string" || !UUID.test(o.userId))
       throw new Error("userId must be a UUID");
@@ -123,7 +123,7 @@ export const releaseWrapped = createServerFn({ method: "POST" })
   });
 
 export const generateWrapped = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => input)
+  .validator((input: unknown) => input)
   .handler(async ({ data }) => {
     await assertAdmin();
     const m = await impl();
@@ -131,7 +131,7 @@ export const generateWrapped = createServerFn({ method: "POST" })
   });
 
 export const publishWrapped = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => ({
+  .validator((input: unknown) => ({
     year: yearOf(input),
     published: (input as { published?: unknown }).published === true,
   }))
@@ -141,7 +141,7 @@ export const publishWrapped = createServerFn({ method: "POST" })
   });
 
 export const refreshWrappedStrava = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
+  .validator((input: unknown) => ({ year: yearOf(input) }))
   .handler(async ({ data }) => {
     await assertAdmin();
     return (await impl()).refreshWrappedStravaImpl(data);
@@ -155,14 +155,14 @@ export const fetchWrappedYears = createServerFn({ method: "GET" }).handler(
 );
 
 export const fetchWrappedAudit = createServerFn({ method: "GET" })
-  .inputValidator((input: unknown) => ({ year: yearOf(input) }))
+  .validator((input: unknown) => ({ year: yearOf(input) }))
   .handler(async ({ data }) => {
     await assertAdmin();
     return (await impl()).fetchWrappedAuditImpl(data);
   });
 
 export const fetchWrappedForRider = createServerFn({ method: "GET" })
-  .inputValidator((input: unknown) => {
+  .validator((input: unknown) => {
     const userId = String((input as { userId?: unknown }).userId ?? "");
     if (!UUID.test(userId)) throw new Error("userId must be a uuid");
     return { year: yearOf(input), userId };

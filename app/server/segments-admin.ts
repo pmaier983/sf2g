@@ -153,7 +153,7 @@ export const reclassifySegmentCorridorsImpl = withPerf(
 );
 
 export const reclassifySegmentCorridors = createServerFn({ method: "POST" })
-  .inputValidator((d: SegmentReclassifyInput) => ({
+  .validator((d: SegmentReclassifyInput) => ({
     cursor: typeof d?.cursor === "number" ? d.cursor : null,
   }))
   .handler(async ({ data }) => {
@@ -162,7 +162,7 @@ export const reclassifySegmentCorridors = createServerFn({ method: "POST" })
   });
 
 export const enqueueSegmentBackfill = createServerFn({ method: "POST" })
-  .inputValidator((d: { limit?: number }) => d)
+  .validator((d: { limit?: number }) => d)
   .handler(async ({ data }) => {
     await assertAdmin();
     return enqueueSegmentBackfillImpl(data);
@@ -211,7 +211,7 @@ export const curateSelectableSegmentsImpl = withPerf(
 );
 
 export const curateSelectableSegments = createServerFn({ method: "POST" })
-  .inputValidator((d: { corridor?: string }) => ({
+  .validator((d: { corridor?: string }) => ({
     corridor: typeof d?.corridor === "string" ? d.corridor : undefined,
   }))
   .handler(async ({ data }) => {
@@ -237,7 +237,7 @@ export const fetchSegmentCurationImpl = withPerf(
 );
 
 export const fetchSegmentCuration = createServerFn({ method: "GET" })
-  .inputValidator((d: { corridor?: string }) => ({
+  .validator((d: { corridor?: string }) => ({
     corridor: typeof d?.corridor === "string" ? d.corridor : undefined,
   }))
   .handler(async ({ data }) => {
@@ -265,7 +265,7 @@ export const setSegmentCurationImpl = withPerf(
 );
 
 export const setSegmentCuration = createServerFn({ method: "POST" })
-  .inputValidator(
+  .validator(
     (d: { id: number; hidden?: boolean; curated_rank?: number | null }) => ({
       id: Number(d?.id),
       hidden: d?.hidden === true,

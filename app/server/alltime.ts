@@ -103,5 +103,5 @@ export async function fetchAllTimeLeaderboardImpl(
 }
 
 export const fetchAllTimeLeaderboard = createServerFn({ method: "GET" })
-  .inputValidator(fetchAllTimeLeaderboardInput)
+  .validator(fetchAllTimeLeaderboardInput)
   .handler(({ data }) => fetchAllTimeLeaderboardImpl(data));

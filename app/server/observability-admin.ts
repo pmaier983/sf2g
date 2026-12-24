@@ -77,7 +77,7 @@ function validateRequest(input: unknown): ReportRequest {
  * validated by runReport.
  */
 export const runReportNow = createServerFn({ method: "POST" })
-  .inputValidator(validateRequest)
+  .validator(validateRequest)
   .handler(async ({ data }): Promise<ReportRun> => {
     await assertAdmin();
     const { runReport, defaultReportDeps } = await import("./report");
