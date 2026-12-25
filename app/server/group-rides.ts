@@ -303,7 +303,7 @@ export async function fetchGroupRidesImpl(
 }
 
 export const fetchGroupRides = createServerFn({ method: "GET" })
-  .inputValidator(fetchGroupRidesInput)
+  .validator(fetchGroupRidesInput)
   .handler(({ data }) => fetchGroupRidesImpl(data));
 
 // ---------------------------------------------------------------------------
@@ -676,5 +676,5 @@ export async function fetchGroupRideDetailImpl(
 }
 
 export const fetchGroupRideDetail = createServerFn({ method: "GET" })
-  .inputValidator(fetchGroupRideDetailInput)
+  .validator(fetchGroupRideDetailInput)
   .handler(({ data }) => fetchGroupRideDetailImpl(data));

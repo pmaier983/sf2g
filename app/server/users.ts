@@ -32,7 +32,7 @@ export async function fetchUserProfileImpl(
 }
 
 export const fetchUserProfile = createServerFn({ method: "GET" })
-  .inputValidator(fetchUserProfileInput)
+  .validator(fetchUserProfileInput)
   .handler(({ data }) => fetchUserProfileImpl(data));
 
 // ---------------------------------------------------------------------------

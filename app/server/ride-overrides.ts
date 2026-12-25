@@ -46,7 +46,7 @@ const UUID_REGEX =
 // upsertRideOverride — create or update a ride override
 // ---------------------------------------------------------------------------
 export const upsertRideOverride = createServerFn({ method: "POST" })
-  .inputValidator(
+  .validator(
     (input: {
       rideId: string;
       overrideName?: string | null;
@@ -177,7 +177,7 @@ export const upsertRideOverride = createServerFn({ method: "POST" })
 // deleteRideOverride — remove an override (revert to synced values)
 // ---------------------------------------------------------------------------
 export const deleteRideOverride = createServerFn({ method: "POST" })
-  .inputValidator((input: { rideId: string }) => {
+  .validator((input: { rideId: string }) => {
     if (!UUID_REGEX.test(input.rideId)) {
       throw new Error("Invalid ride ID");
     }

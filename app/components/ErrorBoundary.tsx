@@ -96,7 +96,7 @@ export function RouteErrorFallback({
   error,
   reset,
 }: {
-  error: Error;
+  error: unknown;
   reset: () => void;
 }) {
   const router = useRouter();

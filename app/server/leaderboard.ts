@@ -89,9 +89,7 @@ export async function fetchLeaderboardImpl(
 }
 
 export const fetchLeaderboard = createServerFn({ method: "GET" })
-  .inputValidator((input: LeaderboardQueryInput) =>
-    parseLeaderboardQuery(input),
-  )
+  .validator((input: LeaderboardQueryInput) => parseLeaderboardQuery(input))
   .handler(
     withPerf("fetchLeaderboard", ({ data }) => fetchLeaderboardImpl(data)),
   );
@@ -147,7 +145,7 @@ export async function fetchRiderGrowthImpl(
 }
 
 export const fetchRiderGrowth = createServerFn({ method: "GET" })
-  .inputValidator((input: RiderGrowthInput) => input)
+  .validator((input: RiderGrowthInput) => input)
   .handler(
     withPerf("fetchRiderGrowth", ({ data }) => fetchRiderGrowthImpl(data)),
   );

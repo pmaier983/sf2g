@@ -29,7 +29,7 @@ const INITIAL_IMPORT_PER_PAGE = 100;
 // getStravaAuthUrl — returns the Strava OAuth authorize URL
 // ---------------------------------------------------------------------------
 export const getStravaAuthUrl = createServerFn({ method: "GET" })
-  .inputValidator((input: { forceConsent?: boolean }) => input)
+  .validator((input: { forceConsent?: boolean }) => input)
   .handler(async ({ data }) => {
     return getAuthorizationUrl(data.forceConsent ?? false);
   });
@@ -38,9 +38,7 @@ export const getStravaAuthUrl = createServerFn({ method: "GET" })
 // handleStravaCallback — exchanges code for tokens, upserts user, sets session
 // ---------------------------------------------------------------------------
 export const handleStravaCallback = createServerFn({ method: "POST" })
-  .inputValidator(
-    (input: { code: string; scope: string; state: string }) => input,
-  )
+  .validator((input: { code: string; scope: string; state: string }) => input)
   .handler(async ({ data }) => {
     // 1. Exchange authorization code for tokens
     const tokenData = await exchangeCode(data.code);
